@@ -34,7 +34,14 @@ export class Viewer3D {
 
   constructor(private readonly container: HTMLElement, private readonly beiAuswahl: (f: Fertigteil | undefined) => void) {
     this.renderer.setPixelRatio(window.devicePixelRatio);
-    container.appendChild(this.renderer.domElement);
+    const leinwand = this.renderer.domElement;
+    // Fokussierbar und benannt, damit Tastatur- und Screenreader-Nutzer die Ansicht erreichen.
+    leinwand.tabIndex = 0;
+    leinwand.setAttribute('role', 'img');
+    leinwand.setAttribute('aria-roledescription', '3D-Ansicht');
+    leinwand.setAttribute('aria-describedby', 'ansicht-hilfe');
+    this.beschreibe('3D-Ansicht, noch kein Modell geladen');
+    container.appendChild(leinwand);
     this.szene.background = new THREE.Color(0xf4f4f5);
     this.kamera.up.set(0, 0, 1);
     this.kamera.position.set(6000, -8000, 5000);
@@ -47,6 +54,54 @@ export class Viewer3D {
     this.steuerung.addEventListener('change', () => { this.zeichnen(); });
     new ResizeObserver(() => { this.groesseAnpassen(); }).observe(container);
     this.klickAuswahl();
+    this.tastatur();
+  }
+
+  /** Setzt den Namen der 3D-Ansicht für Screenreader. */
+  beschreibe(text: string): void {
+    this.renderer.domElement.setAttribute('aria-label', text);
+  }
+
+  /**
+   * Tastatursteuerung, wenn die Ansicht den Fokus hat:
+   * Pfeiltasten drehen, Umschalt + Pfeiltasten verschieben, Plus/Minus zoomen, F passt ein.
+   */
+  private tastatur(): void {
+    const el = this.renderer.domElement;
+    el.addEventListener('keydown', (e) => {
+      const ziel = this.steuerung.target;
+      const versatz = this.kamera.position.clone().sub(ziel);
+      const kugel = new THREE.Spherical().setFromVector3(new THREE.Vector3(versatz.x, versatz.z, -versatz.y));
+      const schritt = THREE.MathUtils.degToRad(10);
+      const verschieben = (dx: number, dy: number): void => {
+        const rechts = new THREE.Vector3().setFromMatrixColumn(this.kamera.matrix, 0);
+        const hoch = new THREE.Vector3().setFromMatrixColumn(this.kamera.matrix, 1);
+        const weg = rechts.multiplyScalar(dx).add(hoch.multiplyScalar(dy)).multiplyScalar(versatz.length() * 0.05);
+        this.kamera.position.add(weg);
+        ziel.add(weg);
+      };
+      let behandelt = true;
+      switch (e.key) {
+        case 'ArrowLeft': if (e.shiftKey) verschieben(-1, 0); else kugel.theta -= schritt; break;
+        case 'ArrowRight': if (e.shiftKey) verschieben(1, 0); else kugel.theta += schritt; break;
+        case 'ArrowUp': if (e.shiftKey) verschieben(0, 1); else kugel.phi = Math.max(0.05, kugel.phi - schritt); break;
+        case 'ArrowDown': if (e.shiftKey) verschieben(0, -1); else kugel.phi = Math.min(Math.PI - 0.05, kugel.phi + schritt); break;
+        case '+': case '=': kugel.radius *= 0.85; break;
+        case '-': case '_': kugel.radius /= 0.85; break;
+        case 'f': case 'F': case 'Home': this.einpassen(this.ausgewaehlt); return;
+        default: behandelt = false;
+      }
+      if (!behandelt) return;
+      e.preventDefault();
+      if (!e.shiftKey || e.key === '+' || e.key === '-') {
+        // Zurück in Z-oben-Koordinaten (Spherical rechnet mit Y oben).
+        const v = new THREE.Vector3().setFromSpherical(kugel);
+        this.kamera.position.set(ziel.x + v.x, ziel.y - v.z, ziel.z + v.y);
+      }
+      this.kamera.lookAt(ziel);
+      this.steuerung.update();
+      this.zeichnen();
+    });
   }
 
   zeigeModell(modell: Modell): void {
@@ -142,8 +197,9 @@ export class Viewer3D {
     const el = this.renderer.domElement;
     el.addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY }; });
     el.addEventListener('pointerup', (e) => {
-      // Nur echte Klicks, kein Drehen.
-      if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) return;
+      // Nur echte Klicks, kein Drehen. Finger zittern mehr als Mäuse.
+      const toleranz = e.pointerType === 'touch' ? 12 : 4;
+      if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > toleranz) return;
       const r = el.getBoundingClientRect();
       const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       strahl.setFromCamera(ndc, this.kamera);

@@ -25,6 +25,10 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - name: Barrierefreiheit (axe-core + Tastatur-Durchlauf)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:a11y
 
   desktop:
     name: Desktop-Build (${{ matrix.name }})

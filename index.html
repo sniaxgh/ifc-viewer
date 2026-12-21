@@ -8,28 +8,40 @@
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
+    <a class="sprunglink" href="#masse">Zu den Maßen springen</a>
     <header class="toolbar">
-      <button id="oeffnen" type="button">IFC öffnen …</button>
-      <input id="datei" type="file" accept=".ifc" hidden />
-      <button id="alles" type="button" disabled>Ganzes Modell</button>
-      <button id="alle-bemassen" type="button" disabled>Ganzes Modell bemaßen</button>
-      <button id="werkplan" type="button" disabled>Werkplan …</button>
-      <span id="status">Keine Datei geladen. IFC-Datei hier hineinziehen oder öffnen.</span>
+      <h1 class="nur-screenreader">IFC-Viewer für Betonfertigteile</h1>
+      <div role="toolbar" aria-label="Aktionen" class="knoepfe">
+        <button id="oeffnen" type="button" aria-keyshortcuts="Control+O Meta+O">IFC öffnen …</button>
+        <input id="datei" type="file" accept=".ifc" hidden />
+        <button id="alles" type="button" disabled>Ganzes Modell zeigen</button>
+        <button id="alle-bemassen" type="button" disabled>Ganzes Modell bemaßen</button>
+        <button id="werkplan" type="button" disabled>Werkplan …</button>
+      </div>
+      <p id="status" role="status" aria-live="polite">Keine Datei geladen. IFC-Datei hier hineinziehen oder öffnen.</p>
     </header>
-    <aside id="seitenleiste">
-      <h2>Fertigteile</h2>
+    <nav id="seitenleiste" aria-labelledby="liste-titel">
+      <h2 id="liste-titel">Fertigteile</h2>
       <ul id="liste"></ul>
-      <section id="eigenschaften" hidden>
+      <section id="eigenschaften" aria-labelledby="e-name" hidden>
         <h2 id="e-name"></h2>
         <dl id="e-werte"></dl>
       </section>
-    </aside>
-    <main id="ansicht">
+      <section id="masse" aria-labelledby="masse-titel" tabindex="-1" hidden>
+        <h2 id="masse-titel">Maße</h2>
+        <div id="masse-inhalt"></div>
+      </section>
+    </nav>
+    <main id="ansicht" aria-labelledby="ansicht-titel">
+      <h2 id="ansicht-titel" class="nur-screenreader">3D-Ansicht</h2>
+      <p id="ansicht-hilfe" class="tastenhilfe">
+        3D-Ansicht: Pfeiltasten drehen · Umschalt + Pfeiltasten verschieben · Plus/Minus zoomen · F einpassen
+      </p>
       <div id="legende" hidden>
-        <span class="l-durchbrueche">Durchbrüche</span>
-        <span class="l-einbauteile">Einbauteile</span>
-        <span class="l-gesamt">Gesamtmaß</span>
-        <small>Kurzzeichen wie A1 an den Maßlinien = Teil in der Liste links</small>
+        <span class="l-durchbrueche"><span class="muster" aria-hidden="true"></span>Durchbrüche (blau, durchgezogen)</span>
+        <span class="l-einbauteile"><span class="muster" aria-hidden="true"></span>Einbauteile (orange, gestrichelt)</span>
+        <span class="l-gesamt"><span class="muster" aria-hidden="true"></span>Gesamtmaß (schwarz)</span>
+        <small>Kurzzeichen wie A1 an den Maßlinien = Teil in der Maßtabelle</small>
       </div>
     </main>
     <script type="module" src="/src/ui/main.ts"></script>

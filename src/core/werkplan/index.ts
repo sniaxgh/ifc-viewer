@@ -11,7 +11,7 @@ export const BLATT = { breite: 420, hoehe: 297, rand: 12 } as const;
 const MASSSTAEBE = [1, 2, 5, 10, 15, 20, 25, 50, 75, 100, 200] as const;
 const SCHRIFT = 2.8;
 /** Farben wie im 3D-Viewer: Durchbrüche blau, Einbauteile orange, Gesamtmaß schwarz. */
-const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#c2410c', gesamt: '#18181b' };
+const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#b13a0a', gesamt: '#18181b' };
 /** Abstand der Maßlinien vom Bauteil bzw. untereinander, auf Papier (mm). */
 const MASS_ABSTAND = 8;
 const KOPF_HOEHE = 28;
@@ -107,7 +107,9 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
     const werte = k.punkte.map((p) => p.wert);
     const anf = pos(werte[0] ?? 0), end = pos(werte.at(-1) ?? 0);
     const teil: string[] = [`<g class="kette" data-art="${k.art}" stroke="${farbe}" fill="${farbe}">`];
-    teil.push(richtung === 'h' ? linie(anf, lage, end, lage) : linie(lage, anf, lage, end));
+    // Einbauteil-Ketten gestrichelt: unterscheidbar auch ohne Farbe (Schwarzweißdruck, Farbsehschwäche).
+    const strich = k.art === 'einbauteile' ? ' stroke-dasharray="2 1"' : '';
+    teil.push((richtung === 'h' ? linie(anf, lage, end, lage) : linie(lage, anf, lage, end)).replace('/>', `${strich}/>`));
     // Titel nur an waagerechten Ketten; senkrechte erklärt die Legende über Farbe.
     if (richtung === 'h') teil.push(text(Math.min(anf, end) - 2, lage + 1, KETTEN_TITEL[k.art], 2.4, 'end', 'bold'));
     for (const mp of k.punkte) {
@@ -150,7 +152,10 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
   teile.push(legende(BLATT.rand, BLATT.hoehe - BLATT.rand / 2 - 3));
   teile.push(einbauteilListe(b, sU.x, sU.y + 2 * MASS_ABSTAND + 14));
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${BLATT.breite}mm" height="${BLATT.hoehe}mm" viewBox="0 0 ${BLATT.breite} ${BLATT.hoehe}" font-family="Helvetica, Arial, sans-serif">`
+  const beschreibung = `Ansicht, Draufsicht und Seitenansicht im Maßstab 1:${massstab}. Außenmaß ${L} × ${B} × ${H} mm, `
+    + `${b.durchbrueche.length} Durchbrüche, ${b.einbauteile.length} Einbauteile. Alle Maße auch in den Listen auf dem Blatt.`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${BLATT.breite}mm" height="${BLATT.hoehe}mm" viewBox="0 0 ${BLATT.breite} ${BLATT.hoehe}" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="wp-titel wp-beschreibung" lang="de">`
+    + `<title id="wp-titel">Werkplan ${escape(f.name)}</title><desc id="wp-beschreibung">${escape(beschreibung)}</desc>`
     + `<rect x="0" y="0" width="${BLATT.breite}" height="${BLATT.hoehe}" fill="#fff"/>`
     + `<rect x="${BLATT.rand / 2}" y="${BLATT.rand / 2}" width="${BLATT.breite - BLATT.rand}" height="${BLATT.hoehe - BLATT.rand}" fill="none" stroke="#000" stroke-width="0.5"/>`
     + teile.join('') + '</svg>';
@@ -162,7 +167,8 @@ function legende(x: number, y: number): string {
   const arten: readonly KettenArt[] = ['durchbrueche', 'einbauteile', 'gesamt'];
   return '<g class="legende">' + text(x, y, 'Maßketten:', 2.6, 'start', 'bold') + arten.map((art, i) => {
     const xi = x + 22 + i * 34;
-    return `<line x1="${xi}" y1="${y - 0.9}" x2="${xi + 6}" y2="${y - 0.9}" stroke="${FARBEN[art]}" stroke-width="0.5"/>`
+    const strich = art === 'einbauteile' ? ' stroke-dasharray="2 1"' : '';
+    return `<line x1="${xi}" y1="${y - 0.9}" x2="${xi + 6}" y2="${y - 0.9}" stroke="${FARBEN[art]}" stroke-width="0.5"${strich}/>`
       + text(xi + 8, y, KETTEN_TITEL[art], 2.6, 'start', 'normal', 0, FARBEN[art]);
   }).join('') + text(x + 22 + 3 * 34, y, 'Kurzzeichen an den Maßlinien siehe Listen', 2.6, 'start', 'normal', 0, '#555') + '</g>';
 }

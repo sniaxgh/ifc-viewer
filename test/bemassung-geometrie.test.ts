@@ -38,3 +38,12 @@ describe('Bauteil-Koordinatensystem aus der Geometrie', () => {
     expect(bemasse(f).aussenmass).toEqual({ laenge: 5000, breite: 1200, hoehe: 160 });
   });
 });
+
+describe('Kurzzeichen', () => {
+  it('nimmt Positionsnummern aus dem Namen, sonst kurze Namen, sonst laufende Nummer', async () => {
+    const { kurzzeichen } = await import('../src/core/bemassung');
+    expect(kurzzeichen('Transportanker A1', 'E', 0)).toBe('A1');
+    expect(kurzzeichen('Fenster', 'D', 0)).toBe('Fenster');
+    expect(kurzzeichen('Rechteckige Öffnung im Steg', 'D', 2)).toBe('D3');
+  });
+});

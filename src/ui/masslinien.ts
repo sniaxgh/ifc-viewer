@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import type { Achse, Bemassung } from '../core/bemassung';
+import { type Achse, type Bemassung, type KettenArt } from '../core/bemassung';
 
-const FARBE = 0x1d4ed8;
+/** Farben wie im 3D-Modell: Durchbrüche blau, Einbauteile orange, Gesamtmaß dunkelgrau. */
+export const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#c2410c', gesamt: '#27272a' };
 type P = readonly [number, number, number];
 
 /**
@@ -25,45 +26,52 @@ export function masslinien(b: Bemassung): THREE.Group {
     y: { punkt: (t, r) => [L + abstand * r, t, 0], aussen: [1, 0, 0] },
     z: { punkt: (t, r) => [-abstand * r, 0, t], aussen: [-1, 0, 0] },
   };
-  const gesamt: Record<Achse, number> = { x: L, y: B, z: H };
 
-  const linien: number[] = [];
-  const strecke = (a: THREE.Vector3, c: THREE.Vector3): void => { linien.push(a.x, a.y, a.z, c.x, c.y, c.z); };
+  const linien: Record<KettenArt, number[]> = { durchbrueche: [], einbauteile: [], gesamt: [] };
+  const ringNr: Record<Achse, number> = { x: 0, y: 0, z: 0 };
 
   for (const kette of b.massketten) {
     const { punkt, aussen } = lage[kette.achse];
-    const ringe: { ring: number; punkte: readonly number[] }[] = [{ ring: 2, punkte: [0, gesamt[kette.achse]] }];
-    if (kette.punkte.length > 2) ringe.unshift({ ring: 1, punkte: kette.punkte });
-    for (const { ring, punkte } of ringe) {
-      const erster = punkte[0] ?? 0, letzter = punkte.at(-1) ?? 0;
-      strecke(welt(punkt(erster, ring)), welt(punkt(letzter, ring)));
-      for (const t of punkte) {
-        // Hilfslinie vom Bauteil bis knapp über die Maßlinie, plus Schrägstrich als Begrenzung.
-        const p = punkt(t, ring), q = punkt(t, 0);
-        const ueber: P = [p[0] + aussen[0] * abstand * 0.2, p[1] + aussen[1] * abstand * 0.2, p[2] + aussen[2] * abstand * 0.2];
-        strecke(welt(q), welt(ueber));
-        const s = abstand * 0.12;
-        strecke(welt([p[0] - s, p[1] - s, p[2] - s]), welt([p[0] + s, p[1] + s, p[2] + s]));
+    // Ringe weiter auseinander, damit Kurzzeichen und Maßzahlen benachbarter Ketten sich nicht überdecken.
+    const ring = 1.4 * ++ringNr[kette.achse];
+    const farbe = FARBEN[kette.art];
+    const strecke = (a: THREE.Vector3, c: THREE.Vector3): void => { linien[kette.art].push(a.x, a.y, a.z, c.x, c.y, c.z); };
+    const raus = (p: P, faktor: number): P => [p[0] + aussen[0] * abstand * faktor, p[1] + aussen[1] * abstand * faktor, p[2] + aussen[2] * abstand * faktor];
+    const werte = kette.punkte.map((p) => p.wert);
+    const erster = werte[0] ?? 0, letzter = werte.at(-1) ?? 0;
+    strecke(welt(punkt(erster, ring)), welt(punkt(letzter, ring)));
+
+    for (const mp of kette.punkte) {
+      const p = punkt(mp.wert, ring), q = punkt(mp.wert, 0);
+      strecke(welt(q), welt(raus(p, 0.2)));
+      const s = abstand * 0.12;
+      strecke(welt([p[0] - s, p[1] - s, p[2] - s]), welt([p[0] + s, p[1] + s, p[2] + s]));
+      if (mp.bezug !== undefined) {
+        // Kurzzeichen des Teils innen an der Hilfslinie, zwischen Bauteil und Maßlinie.
+        const marke = beschriftung(mp.bezug, abstand * 0.36, farbe, true);
+        marke.position.copy(welt(raus(p, -0.45)));
+        gruppe.add(marke);
       }
-      for (let i = 1; i < punkte.length; i++) {
-        const a = punkte[i - 1] ?? 0, c = punkte[i] ?? 0;
-        const m = punkt((a + c) / 2, ring);
-        const text = beschriftung(String(c - a), abstand * 0.45);
-        text.position.copy(welt([m[0] + aussen[0] * abstand * 0.35, m[1] + aussen[1] * abstand * 0.35, m[2] + aussen[2] * abstand * 0.35]));
-        gruppe.add(text);
-      }
+    }
+    for (const [i, km] of kette.kettenmasse.entries()) {
+      const a = werte[i] ?? 0, c = werte[i + 1] ?? 0;
+      const m = punkt((a + c) / 2, ring);
+      const text = beschriftung(km.bezug === undefined ? String(km.wert) : `${km.wert} ${km.bezug}`, abstand * 0.45, farbe);
+      text.position.copy(welt(raus(m, 0.35)));
+      gruppe.add(text);
     }
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(linien, 3));
-  gruppe.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: FARBE, depthTest: false })));
+  for (const art of Object.keys(linien) as KettenArt[]) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(linien[art], 3));
+    gruppe.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: FARBEN[art], depthTest: false })));
+  }
   gruppe.renderOrder = 10;
   return gruppe;
 }
-
 /** Maßzahl als Sprite, das immer zur Kamera zeigt und nicht verdeckt wird. */
-function beschriftung(text: string, hoehe: number): THREE.Sprite {
+function beschriftung(text: string, hoehe: number, farbe: string, marke = false): THREE.Sprite {
   const leinwand = document.createElement('canvas');
   const ctx = leinwand.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D nicht verfügbar');
@@ -73,9 +81,15 @@ function beschriftung(text: string, hoehe: number): THREE.Sprite {
   leinwand.width = breite;
   leinwand.height = px + 12;
   ctx.font = `600 ${px}px -apple-system, "Segoe UI", sans-serif`;
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  // Kurzzeichen als Marke mit farbigem Rand, Maßzahlen auf hellem Grund.
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
   ctx.fillRect(0, 0, leinwand.width, leinwand.height);
-  ctx.fillStyle = '#1d4ed8';
+  if (marke) {
+    ctx.strokeStyle = farbe;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, leinwand.width - 4, leinwand.height - 4);
+  }
+  ctx.fillStyle = farbe;
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 8, leinwand.height / 2);
   const tex = new THREE.CanvasTexture(leinwand);

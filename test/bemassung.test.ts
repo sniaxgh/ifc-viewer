@@ -59,22 +59,33 @@ describe('Bemaßung gegen Sollmaße', () => {
         });
 
         it('Maßketten summieren sich zum Außenmaß', () => {
-          const aussen = [b.aussenmass.laenge, b.aussenmass.breite, b.aussenmass.hoehe];
-          for (const [i, k] of b.massketten.entries()) {
-            expect(k.kettenmasse.reduce((a, c) => a + c, 0)).toBe(aussen[i]);
-            expect(k.kettenmasse.every((m) => m > 0)).toBe(true);
+          const aussen = { x: b.aussenmass.laenge, y: b.aussenmass.breite, z: b.aussenmass.hoehe };
+          for (const k of b.massketten) {
+            expect(k.kettenmasse.reduce((a, c) => a + c.wert, 0)).toBe(aussen[k.achse]);
+            expect(k.kettenmasse.every((m) => m.wert > 0)).toBe(true);
           }
+        });
+
+        it('jedes Teil ist in einer Kette seiner Art benannt', () => {
+          const bezuege = (art: string): string => b.massketten.filter((k) => k.art === art)
+            .flatMap((k) => [...k.punkte.map((p) => p.bezug), ...k.kettenmasse.map((m) => m.bezug)]).join(',');
+          for (const d of b.durchbrueche) expect(bezuege('durchbrueche')).toContain(d.kurz);
+          for (const e of b.einbauteile) expect(bezuege('einbauteile')).toContain(e.kurz);
         });
       });
     }
   }
 
-  it('Maßkette der Wand in Längsrichtung', async () => {
+  it('Maßketten der Wand in Längsrichtung sind nach Bezug getrennt', async () => {
     const modell = await ladeModell(new Uint8Array(readFileSync(join(ordner, 'wand-durchbruch-ifc4.ifc'))));
     const f = modell.fertigteile[0];
     if (!f) throw new Error('Wand fehlt');
-    const x = bemasse(f).massketten.find((k) => k.achse === 'x');
-    // Anker bei 800 und 3200, Fenster 1500–2500.
-    expect(x?.kettenmasse).toEqual([800, 700, 1000, 700, 800]);
+    const x = bemasse(f).massketten.filter((k) => k.achse === 'x');
+    expect(x.map((k) => k.art)).toEqual(['durchbrueche', 'einbauteile', 'gesamt']);
+    // Fenster 1500–2500: die 1000 ist die Fensterbreite.
+    expect(x[0]?.kettenmasse).toEqual([{ wert: 1500 }, { wert: 1000, bezug: 'Fenster' }, { wert: 1500 }]);
+    // Anker bei 800 und 3200.
+    expect(x[1]?.punkte).toEqual([{ wert: 0 }, { wert: 800, bezug: 'A1' }, { wert: 3200, bezug: 'A2' }, { wert: 4000 }]);
+    expect(x[2]?.kettenmasse).toEqual([{ wert: 4000 }]);
   });
 });

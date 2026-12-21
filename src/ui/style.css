@@ -22,3 +22,9 @@ dialog.werkplan::backdrop { background: rgb(0 0 0 / 35%); }
 .werkplan-leiste strong { margin-right: auto; }
 .werkplan-blatt { flex: 1; overflow: auto; background: #e4e4e7; padding: 16px; }
 .werkplan-blatt svg { display: block; width: 100%; height: auto; box-shadow: 0 1px 6px rgb(0 0 0 / 20%); }
+#legende { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 10px; background: rgb(255 255 255 / 92%); border: 1px solid #d4d4d8; border-radius: 8px; max-width: 520px; }
+#legende span::before { content: ""; display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; background: currentColor; }
+#legende .l-durchbrueche { color: #1d4ed8; }
+#legende .l-einbauteile { color: #c2410c; }
+#legende .l-gesamt { color: #27272a; }
+#legende small { flex-basis: 100%; color: #52525b; }

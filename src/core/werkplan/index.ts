@@ -3,13 +3,15 @@
  * Reine Funktionen ohne DOM, damit sie testbar sind; PDF-Export liegt in ui/.
  * Papiermaße in mm, Bauteilmaße in mm.
  */
-import type { Bemassung, BauteilKoordinatensystem } from '../bemassung';
+import { KETTEN_TITEL, type Achse, type Bemassung, type BauteilKoordinatensystem, type KettenArt, type Masskette } from '../bemassung';
 import { huelle, type Punkt } from '../bemassung/huelle';
 import type { Fertigteil, Netz } from '../model';
 
 export const BLATT = { breite: 420, hoehe: 297, rand: 12 } as const;
 const MASSSTAEBE = [1, 2, 5, 10, 15, 20, 25, 50, 75, 100, 200] as const;
 const SCHRIFT = 2.8;
+/** Farben wie im 3D-Viewer: Durchbrüche blau, Einbauteile orange, Gesamtmaß schwarz. */
+const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#c2410c', gesamt: '#18181b' };
 /** Abstand der Maßlinien vom Bauteil bzw. untereinander, auf Papier (mm). */
 const MASS_ABSTAND = 8;
 const KOPF_HOEHE = 28;
@@ -37,7 +39,9 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
   const einbauteile = f.einbauteile.map((e) => ({ name: e.name, huelle: huelle(transformiert(e.netz, lokal)) }));
 
   // Platz für Maßlinien: zwei Ringe auf jeder bemaßten Seite plus Ansichtstitel.
-  const zusatz = 2 * MASS_ABSTAND + 10;
+  // Platz für bis zu drei Maßketten je Seite (Durchbrüche, Einbauteile, Gesamt) plus Titel.
+  const ringAnzahl = 1 + (f.durchbrueche.length > 0 ? 1 : 0) + (f.einbauteile.length > 0 ? 1 : 0);
+  const zusatz = ringAnzahl * MASS_ABSTAND + 12;
   // Verfügbare Zeichenfläche für (L + B) waagerecht und (H + B) senkrecht, abzüglich Maßlinien und Abstände.
   const frei = {
     waagerecht: BLATT.breite - 2 * BLATT.rand - 2 * zusatz - 6,
@@ -86,53 +90,64 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
   }
 
   // Maßketten: Ansicht unten (x), links (z); Draufsicht links (y); Seitenansicht unten (y).
-  const kette = (achse: 0 | 1 | 2): readonly number[] => b.massketten[achse]?.punkte ?? [];
-  const gesamt = [L, B, H] as const;
-  const massGruppe: string[] = ['<g class="masse" stroke="#1d4ed8" fill="#1d4ed8">'];
-  const bemasseLinie = (a: Ansicht, achse: 0 | 1 | 2, richtung: 'h' | 'v', lage: number, punkte: readonly number[]): void => {
-    // lage: Papierkoordinate der Maßlinie (y bei waagerecht, x bei senkrecht).
+  // Jede Kette bezieht sich auf eine Art von Teilen, trägt deren Farbe und einen Titel;
+  // Kurzzeichen an den Hilfslinien sagen, welches Teil gemeint ist.
+  const massGruppe: string[] = ['<g class="masse">'];
+  const bemasseKette = (a: Ansicht, k: Masskette, richtung: 'h' | 'v', lage: number, zumBauteil: 1 | -1): void => {
+    // lage: Papierkoordinate der Maßlinie (y bei waagerecht, x bei senkrecht);
+    // zumBauteil: Vorzeichen der Richtung von der Maßlinie zum Bauteil.
+    const achse = ({ x: 0, y: 1, z: 2 } as const)[k.achse];
+    const farbe = FARBEN[k.art];
     const pos = (t: number): number => {
       const p: Punkt = [0, 0, 0];
       p[achse] = t;
       const [x, y] = papier(a, p);
       return richtung === 'h' ? x : y;
     };
-    const anf = pos(punkte[0] ?? 0), end = pos(punkte.at(-1) ?? 0);
-    massGruppe.push(richtung === 'h' ? linie(anf, lage, end, lage) : linie(lage, anf, lage, end));
-    for (const t of punkte) {
-      const s = pos(t);
-      massGruppe.push(richtung === 'h' ? linie(s - 0.9, lage + 0.9, s + 0.9, lage - 0.9) : linie(lage - 0.9, s + 0.9, lage + 0.9, s - 0.9));
+    const werte = k.punkte.map((p) => p.wert);
+    const anf = pos(werte[0] ?? 0), end = pos(werte.at(-1) ?? 0);
+    const teil: string[] = [`<g class="kette" data-art="${k.art}" stroke="${farbe}" fill="${farbe}">`];
+    teil.push(richtung === 'h' ? linie(anf, lage, end, lage) : linie(lage, anf, lage, end));
+    // Titel nur an waagerechten Ketten; senkrechte erklärt die Legende über Farbe.
+    if (richtung === 'h') teil.push(text(Math.min(anf, end) - 2, lage + 1, KETTEN_TITEL[k.art], 2.4, 'end', 'bold'));
+    for (const mp of k.punkte) {
+      const s = pos(mp.wert);
+      teil.push(richtung === 'h' ? linie(s - 0.9, lage + 0.9, s + 0.9, lage - 0.9) : linie(lage - 0.9, s + 0.9, lage + 0.9, s - 0.9));
+      if (mp.bezug !== undefined) {
+        // Kurzzeichen auf der Bauteilseite der Maßlinie, direkt an der Hilfslinie.
+        teil.push(richtung === 'h'
+          ? text(s, lage + zumBauteil * 3.4, mp.bezug, 2.2, 'middle', 'bold')
+          : text(lage + zumBauteil * 3.4, s, mp.bezug, 2.2, 'middle', 'bold', -90));
+      }
     }
     let versatz = false;
-    for (let i = 1; i < punkte.length; i++) {
-      const a1 = punkte[i - 1] ?? 0, a2 = punkte[i] ?? 0;
-      const wert = String(Math.round(a2 - a1));
-      const p1 = pos(a1), p2 = pos(a2);
+    for (const [i, km] of k.kettenmasse.entries()) {
+      const p1 = pos(werte[i] ?? 0), p2 = pos(werte[i + 1] ?? 0);
+      const inhalt = km.bezug === undefined ? String(km.wert) : `${km.wert} ${km.bezug}`;
       const mitte = (p1 + p2) / 2;
       // Passt die Zahl nicht zwischen die Striche, abwechselnd weiter nach außen rücken.
-      const eng = Math.abs(p2 - p1) < wert.length * SCHRIFT * 0.6 + 1;
+      const eng = Math.abs(p2 - p1) < inhalt.length * SCHRIFT * 0.6 + 1;
       const abstand = eng && versatz ? 1 + SCHRIFT * 1.2 : 1;
       versatz = eng ? !versatz : false;
-      massGruppe.push(richtung === 'h'
-        ? text(mitte, lage - abstand, wert, SCHRIFT, 'middle')
-        : text(lage - abstand, mitte, wert, SCHRIFT, 'middle', 'normal', -90));
+      teil.push(richtung === 'h'
+        ? text(mitte, lage - abstand, inhalt, SCHRIFT, 'middle')
+        : text(lage - abstand, mitte, inhalt, SCHRIFT, 'middle', 'normal', -90));
     }
+    teil.push('</g>');
+    massGruppe.push(...teil);
   };
 
   const vU = ursprung.vorne, oU = ursprung.oben, sU = ursprung.seite;
-  const ringe = (achse: 0 | 1 | 2): (readonly number[])[] => {
-    const k = kette(achse);
-    const g = [0, gesamt[achse]];
-    return k.length > 2 ? [k, g] : [g];
-  };
-  ringe(0).forEach((p, i) => { bemasseLinie('vorne', 0, 'h', vU.y + MASS_ABSTAND * (i + 1), p); });
-  ringe(2).forEach((p, i) => { bemasseLinie('vorne', 2, 'v', vU.x - MASS_ABSTAND * (i + 1), p); });
-  ringe(1).forEach((p, i) => { bemasseLinie('oben', 1, 'v', oU.x - MASS_ABSTAND * (i + 1), p); });
-  ringe(1).forEach((p, i) => { bemasseLinie('seite', 1, 'h', sU.y + MASS_ABSTAND * (i + 1), p); });
+  const kettenFuer = (achse: Achse): Masskette[] => b.massketten.filter((k) => k.achse === achse);
+  kettenFuer('x').forEach((k, i) => { bemasseKette('vorne', k, 'h', vU.y + MASS_ABSTAND * (i + 1), -1); });
+  kettenFuer('z').forEach((k, i) => { bemasseKette('vorne', k, 'v', vU.x - MASS_ABSTAND * (i + 1), 1); });
+  kettenFuer('y').forEach((k, i) => { bemasseKette('oben', k, 'v', oU.x - MASS_ABSTAND * (i + 1), 1); });
+  kettenFuer('y').forEach((k, i) => { bemasseKette('seite', k, 'h', sU.y + MASS_ABSTAND * (i + 1), -1); });
   massGruppe.push('</g>');
   teile.push(...massGruppe);
 
   teile.push(schriftfeld(f, b, kopf, massstab));
+  teile.push(legende(BLATT.rand, BLATT.hoehe - BLATT.rand / 2 - 3));
   teile.push(einbauteilListe(b, sU.x, sU.y + 2 * MASS_ABSTAND + 14));
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${BLATT.breite}mm" height="${BLATT.hoehe}mm" viewBox="0 0 ${BLATT.breite} ${BLATT.hoehe}" font-family="Helvetica, Arial, sans-serif">`
@@ -140,6 +155,16 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
     + `<rect x="${BLATT.rand / 2}" y="${BLATT.rand / 2}" width="${BLATT.breite - BLATT.rand}" height="${BLATT.hoehe - BLATT.rand}" fill="none" stroke="#000" stroke-width="0.5"/>`
     + teile.join('') + '</svg>';
   return { svg, massstab };
+}
+
+/** Farblegende der Maßketten unten links. */
+function legende(x: number, y: number): string {
+  const arten: readonly KettenArt[] = ['durchbrueche', 'einbauteile', 'gesamt'];
+  return '<g class="legende">' + text(x, y, 'Maßketten:', 2.6, 'start', 'bold') + arten.map((art, i) => {
+    const xi = x + 22 + i * 34;
+    return `<line x1="${xi}" y1="${y - 0.9}" x2="${xi + 6}" y2="${y - 0.9}" stroke="${FARBEN[art]}" stroke-width="0.5"/>`
+      + text(xi + 8, y, KETTEN_TITEL[art], 2.6, 'start', 'normal', 0, FARBEN[art]);
+  }).join('') + text(x + 22 + 3 * 34, y, 'Kurzzeichen an den Maßlinien siehe Listen', 2.6, 'start', 'normal', 0, '#555') + '</g>';
 }
 
 function schriftfeld(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf, massstab: number): string {
@@ -162,15 +187,20 @@ function einbauteilListe(b: Bemassung, x: number, y: number): string {
     zeilen.push(text(x, y, 'Durchbrüche / Aussparungen (x, y, z ab Bezugskante)', 3, 'start', 'bold'));
     for (const d of b.durchbrueche) {
       const art = d.durchgehend ? 'Durchbruch' : 'Aussparung';
-      zeilen.push(text(x, y + 4.5 * zeilen.length, `${d.name}: ${art} ${d.groesse.join(' × ')} bei ${d.min.join(' / ')}`, 2.6));
+      zeilen.push(text(x, y + 4.5 * zeilen.length, `${benennung(d.kurz, d.name)}: ${art} ${d.groesse.join(' × ')} bei ${d.min.join(' / ')}`, 2.6));
     }
   }
   if (b.einbauteile.length > 0) {
     zeilen.push(text(x, y + 4.5 * zeilen.length + 2, 'Einbauteile (Mitte x, y, z ab Bezugskante)', 3, 'start', 'bold'));
     const start = zeilen.length;
-    b.einbauteile.forEach((e, i) => { zeilen.push(text(x, y + 4.5 * (start + i) + 2, `${e.name}: ${e.mitte.join(' / ')}`, 2.6)); });
+    b.einbauteile.forEach((e, i) => { zeilen.push(text(x, y + 4.5 * (start + i) + 2, `${benennung(e.kurz, e.name)}: ${e.mitte.join(' / ')}`, 2.6)); });
   }
   return `<g class="listen">${zeilen.join('')}</g>`;
+}
+
+/** „A1 = Transportanker A1“, oder nur der Name, wenn Kurzzeichen und Name gleich sind. */
+function benennung(kurz: string, name: string): string {
+  return kurz === name ? name : `${kurz} = ${name}`;
 }
 
 /** Wandelt Weltkoordinaten ins Bauteil-Koordinatensystem. */
@@ -275,7 +305,7 @@ function linie(x1: number, y1: number, x2: number, y2: number): string {
   return `<line x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2)}" y2="${f2(y2)}" stroke-width="0.25"/>`;
 }
 
-function text(x: number, y: number, inhalt: string, groesse: number, anker: 'start' | 'middle' = 'start', gewicht: 'normal' | 'bold' = 'normal', drehung = 0, farbe?: string): string {
+function text(x: number, y: number, inhalt: string, groesse: number, anker: 'start' | 'middle' | 'end' = 'start', gewicht: 'normal' | 'bold' = 'normal', drehung = 0, farbe?: string): string {
   const dreh = drehung === 0 ? '' : ` transform="rotate(${drehung} ${f2(x)} ${f2(y)})"`;
   const fill = farbe === undefined ? '' : ` fill="${farbe}"`;
   return `<text x="${f2(x)}" y="${f2(y)}" font-size="${groesse}" text-anchor="${anker}" font-weight="${gewicht}" stroke="none"${fill}${dreh}>${escape(inhalt)}</text>`;

@@ -1,0 +1,81 @@
+name: Android
+
+# Baut eine installierbare APK (arm64) als Artefakt.
+# Das Android-Projekt (src-tauri/gen/android) wird bei jedem Lauf frisch erzeugt
+# und nicht eingecheckt, damit der gemeinsame Code für Desktop unberührt bleibt.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Android-APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: android
+      - run: npm ci
+
+      - name: NDK wählen
+        run: echo "NDK_HOME=${ANDROID_NDK_LATEST_HOME}" >> "$GITHUB_ENV"
+
+      - name: Android-Projekt erzeugen
+        run: npx tauri android init --ci
+
+      - name: APK bauen
+        run: npx tauri android build --apk --target aarch64 --ci
+
+      # Ohne Signatur lässt sich eine APK nicht installieren. Ist das Secret
+      # ANDROID_KEYSTORE_BASE64 gesetzt, wird immer mit demselben Schlüssel signiert
+      # (Updates ohne Deinstallieren). Sonst entsteht pro Lauf ein Debug-Schlüssel.
+      - name: APK signieren
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORT: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'android' }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_B64}" ]; then
+            echo "${KEYSTORE_B64}" | base64 -d > signier.jks
+          else
+            keytool -genkeypair -keystore signier.jks -storepass "${KEYSTORE_PASSWORT}" -keypass "${KEYSTORE_PASSWORT}" \
+              -alias ifcviewer -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=IFC-Viewer Debug"
+          fi
+          unsigniert=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -n1)
+          echo "Unsignierte APK: ${unsigniert}"
+          build_tools=$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -n1)
+          "${build_tools}/zipalign" -f -p 4 "${unsigniert}" ausgerichtet.apk
+          "${build_tools}/apksigner" sign --ks signier.jks --ks-pass "pass:${KEYSTORE_PASSWORT}" \
+            --out ifc-viewer-android.apk ausgerichtet.apk
+          "${build_tools}/apksigner" verify --print-certs ifc-viewer-android.apk
+          rm signier.jks
+          ls -lh ifc-viewer-android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ifc-viewer-android
+          path: ifc-viewer-android.apk
+          if-no-files-found: error

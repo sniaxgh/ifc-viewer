@@ -3,7 +3,8 @@ import { ladeModell } from '../core/ifc-import';
 import { WEB_IFC_WASM_URL } from '../core/ifc-import/wasm-browser';
 import { bemasse, KETTEN_TITEL } from '../core/bemassung';
 import { entsorgeMasslinien, masslinien } from './masslinien';
-import { Viewer3D } from './viewer';
+import { Viewer3D, type Blickrichtung } from './viewer';
+import { iconsEinsetzen } from './icons';
 import { beiZugeordnetenDateien } from './tauri-dateien';
 import { zeigeWerkplan } from './werkplan-ansicht';
 
@@ -28,6 +29,13 @@ const eName = element('e-name', HTMLHeadingElement);
 const eWerte = element('e-werte', HTMLDListElement);
 const masseBereich = element('masse', HTMLElement);
 const masseInhalt = element('masse-inhalt', HTMLDivElement);
+
+const anzahl = element('anzahl', HTMLSpanElement);
+const listeLeer = element('liste-leer', HTMLParagraphElement);
+const startOeffnen = element('start-oeffnen', HTMLButtonElement);
+const blickKnoepfe = [...document.querySelectorAll<HTMLButtonElement>('.blick button[data-blick]')];
+
+iconsEinsetzen(document.body);
 
 let modell: Modell | undefined;
 const viewer = new Viewer3D(ansicht, (f) => { zeigeAuswahl(f); });
@@ -58,10 +66,18 @@ async function oeffne(datei: File): Promise<void> {
   viewer.beschreibe(`3D-Ansicht von ${datei.name} mit ${modell.fertigteile.length} Fertigteilen`);
   viewer.zeigeModell(modell);
   zeigeListe(modell);
+  document.body.classList.remove('leer');
+  anzahl.textContent = String(modell.fertigteile.length);
+  listeLeer.hidden = true;
+  setzeBlick('iso');
   zeigeAuswahl(undefined);
   knopfAlles.disabled = false;
   knopfAllesBemassen.disabled = false;
   zeigeMasse([]);
+}
+
+function anzahlText(n: number, eins: string, viele: string): string {
+  return `${n} ${n === 1 ? eins : viele}`;
 }
 
 function zeigeListe(m: Modell): void {
@@ -70,10 +86,22 @@ function zeigeListe(m: Modell): void {
     const knopf = document.createElement('button');
     knopf.type = 'button';
     knopf.dataset['id'] = String(f.id);
-    knopf.textContent = f.name;
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = f.name;
     const info = document.createElement('small');
-    info.textContent = `${f.grundkoerper.ifcTyp} · ${f.durchbrueche.length} Durchbrüche · ${f.einbauteile.length} Einbauteile`;
-    knopf.append(info);
+    const marke = (klasse: string, text: string): HTMLSpanElement => {
+      const s = document.createElement('span');
+      s.className = `marke-klein ${klasse}`;
+      s.textContent = text;
+      return s;
+    };
+    info.append(
+      f.grundkoerper.ifcTyp.replace(/^Ifc/i, ''),
+      marke('durchbr', anzahlText(f.durchbrueche.length, 'Durchbruch', 'Durchbrüche')),
+      marke('einbau', anzahlText(f.einbauteile.length, 'Einbauteil', 'Einbauteile')),
+    );
+    knopf.append(name, info);
     knopf.addEventListener('click', () => {
       viewer.waehleAus(f);
       viewer.einpassen(f);
@@ -162,7 +190,7 @@ function zeigeAuswahl(f: Fertigteil | undefined): void {
   eName.textContent = f.name;
   const b = bemasse(f);
   status.setAttribute('role', 'status');
-  status.textContent = `${f.name} ausgewählt: ${b.aussenmass.laenge} × ${b.aussenmass.breite} × ${b.aussenmass.hoehe} mm, ${b.durchbrueche.length} Durchbrüche, ${b.einbauteile.length} Einbauteile. Maße stehen in der Maßtabelle.`;
+  status.textContent = `${f.name} ausgewählt: ${b.aussenmass.laenge} × ${b.aussenmass.breite} × ${b.aussenmass.hoehe} mm, ${anzahlText(b.durchbrueche.length, 'Durchbruch', 'Durchbrüche')}, ${anzahlText(b.einbauteile.length, 'Einbauteil', 'Einbauteile')}. Maße stehen in der Maßtabelle.`;
   viewer.beschreibe(`3D-Ansicht, ausgewählt: ${f.name}`);
   const werte: [string, string][] = [
     ['Außenmaß', `${b.aussenmass.laenge} × ${b.aussenmass.breite} × ${b.aussenmass.hoehe} mm`],
@@ -177,11 +205,24 @@ function zeigeAuswahl(f: Fertigteil | undefined): void {
     dt.textContent = k;
     const dd = document.createElement('dd');
     dd.textContent = v;
+    if (k === 'Außenmaß') dd.className = 'gross';
     return [dt, dd];
   }));
 }
 
+function setzeBlick(blick: Blickrichtung): void {
+  for (const b of blickKnoepfe) b.setAttribute('aria-pressed', String(b.dataset['blick'] === blick));
+  viewer.setzeBlick(blick);
+}
+for (const b of blickKnoepfe) {
+  const blick = b.dataset['blick'];
+  if (blick === 'iso' || blick === 'vorne' || blick === 'oben' || blick === 'seite') {
+    b.addEventListener('click', () => { setzeBlick(blick); });
+  }
+}
+
 knopfOeffnen.addEventListener('click', () => { eingabe.click(); });
+startOeffnen.addEventListener('click', () => { eingabe.click(); });
 // Tastenkürzel: Strg/Cmd + O öffnet eine Datei.
 window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); eingabe.click(); }

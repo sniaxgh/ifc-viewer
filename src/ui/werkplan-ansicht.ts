@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { icon } from './icons';
 import { svg2pdf } from 'svg2pdf.js';
 import { bemasse } from '../core/bemassung';
 import type { Fertigteil } from '../core/model';
@@ -15,7 +16,12 @@ export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: 
   titel.textContent = `Werkplan ${f.name}`;
   dialog.setAttribute('aria-labelledby', titel.id);
   const pdfEins = knopf('PDF speichern');
-  const pdfAlle = knopf(`Alle ${alle.length} als PDF`);
+  pdfEins.className = 'primaer';
+  pdfEins.prepend(icon('datei'));
+  const pdfAlle = knopf(`Alle ${alle.length} Fertigteile als PDF`);
+  pdfAlle.prepend(icon('werkplan'));
+  // Bei nur einem Fertigteil wäre „Alle“ dasselbe wie „PDF speichern“.
+  pdfAlle.hidden = alle.length < 2;
   const schliessen = knopf('Schließen');
   leiste.append(titel, pdfEins, pdfAlle, schliessen);
 

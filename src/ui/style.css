@@ -1,89 +1,188 @@
-/* Größen in rem, damit Zoomen (Cmd/Strg +) und Systemschriftgröße greifen. */
+/*
+ * Gestaltung: ruhiges, technisches Erscheinungsbild (Betongrau, Akzent Petrol/Blau,
+ * Signalorange nur für Einbauteile). Größen in rem; Hell- und Dunkelmodus.
+ * Kontraste der Textfarben jeweils ≥ 4,5:1 (geprüft mit npm run test:a11y).
+ */
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 100%;
-  color: #18181b;
-  --rand: #a1a1aa;
-  --leise: #52525b;           /* 7.5:1 auf Weiß */
-  --fokus: #1d4ed8;
-  --durchbrueche: #1d4ed8;    /* 6.7:1 */
-  --einbauteile: #b13a0a;     /* 5.9:1 */
-  --gesamt: #18181b;
-  --auswahl: #dcfce7;
+  --schrift: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --flaeche: #ffffff;
+  --flaeche-2: #f6f7f8;
+  --flaeche-3: #eceef0;
+  --text: #16181d;
+  --leise: #4f5560;           /* 7.4:1 auf Weiß */
+  --rand: #d6d9de;
+  --rand-stark: #9aa1ab;
+  --akzent: #0f5f8a;          /* Knöpfe, Fokus: 7.0:1 auf Weiß */
+  --akzent-text: #ffffff;
+  --akzent-hell: #e3eff6;
+  --auswahl: #e6f2ee;
+  --auswahl-rand: #2f7a63;
+  --fokus: #1d6fd8;
+  --durchbrueche: #1d4ed8;
+  --einbauteile: #b13a0a;
+  --gesamt: #16181d;
+  --ansicht-oben: #f3f4f6;
+  --ansicht-unten: #d9dde2;
+  --schatten: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 10%);
+  --schatten-gross: 0 12px 32px rgb(16 24 40 / 18%);
+  --radius: 0.5rem;
+  color-scheme: light;
 }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --flaeche: #1b1e23;
+    --flaeche-2: #15171b;
+    --flaeche-3: #24282e;
+    --text: #eceef1;
+    --leise: #aab1bb;         /* 8.2:1 auf #1b1e23 */
+    --rand: #30353c;
+    --rand-stark: #59606b;
+    --akzent: #5bb2e3;
+    --akzent-text: #0b1a24;
+    --akzent-hell: #17303f;
+    --auswahl: #17302a;
+    --auswahl-rand: #5cc0a0;
+    --fokus: #7cc4ff;
+    --durchbrueche: #8fb4ff;
+    --einbauteile: #ff9e70;
+    --gesamt: #eceef1;
+    /* Die 3D-Zeichenfläche bleibt hell wie das Werkplan-Blatt: gleiche Maßfarben, gleicher Kontrast. */
+    --ansicht-oben: #e6e9ed;
+    --ansicht-unten: #c4c9d0;
+    --schatten: 0 1px 2px rgb(0 0 0 / 40%);
+    --schatten-gross: 0 12px 32px rgb(0 0 0 / 50%);
+    color-scheme: dark;
+  }
+}
+
 html, body { margin: 0; height: 100%; }
-body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(16rem, 22rem) 1fr; font-size: 0.875rem; line-height: 1.45; }
+body {
+  display: grid;
+  grid-template: "kopf kopf" auto "leiste ansicht" 1fr "status status" auto / minmax(17rem, 23rem) 1fr;
+  font: 0.875rem/1.45 var(--schrift);
+  color: var(--text);
+  background: var(--flaeche-2);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p { margin: 0; }
 
+[hidden] { display: none !important; }
 .nur-screenreader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.sprunglink { position: absolute; left: 0.5rem; top: -3rem; z-index: 10; padding: 0.5rem 0.75rem; background: #fff; border: 2px solid var(--fokus); border-radius: 0.375rem; }
+.sprunglink { position: absolute; left: 0.5rem; top: -3rem; z-index: 10; padding: 0.5rem 0.75rem; background: var(--flaeche); color: var(--text); border: 2px solid var(--fokus); border-radius: var(--radius); }
 .sprunglink:focus { top: 0.5rem; }
-
-/* Deutlich sichtbarer Fokus für Tastaturbedienung. */
 :focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
 
-button { font: inherit; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--rand); border-radius: 0.375rem; background: #fff; color: inherit; cursor: pointer; }
-button:hover:not(:disabled) { background: #f4f4f5; }
-button:disabled { color: #71717a; cursor: not-allowed; }
+/* Knöpfe */
+button {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  font: inherit; font-weight: 500; min-height: 2.75rem; padding: 0 0.875rem;
+  border: 1px solid var(--rand); border-radius: var(--radius);
+  background: var(--flaeche); color: var(--text); cursor: pointer;
+  box-shadow: var(--schatten);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+button:hover:not(:disabled) { background: var(--flaeche-3); border-color: var(--rand-stark); }
+button:disabled { color: var(--leise); opacity: 0.75; cursor: not-allowed; box-shadow: none; }
+button.primaer { background: var(--akzent); border-color: var(--akzent); color: var(--akzent-text); }
+button.primaer:hover:not(:disabled) { background: color-mix(in srgb, var(--akzent) 88%, black); border-color: color-mix(in srgb, var(--akzent) 88%, black); }
+.icon { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
-.toolbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rand); background: #fafafa; }
-.knoepfe { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-#status { margin: 0; color: var(--leise); }
+/* Kopfleiste */
+.toolbar { grid-area: kopf; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; padding: 0.5rem 1rem; background: var(--flaeche); border-bottom: 1px solid var(--rand); }
+.marke { display: flex; align-items: center; gap: 0.625rem; color: var(--akzent); }
+.logo { width: 2rem; height: 2rem; }
+.marke h1 { font-size: 1rem; font-weight: 650; color: var(--text); letter-spacing: -0.01em; display: flex; flex-direction: column; line-height: 1.2; }
+.unterzeile { font-size: 0.75rem; font-weight: 500; color: var(--leise); }
+.knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.trenner { width: 1px; height: 1.75rem; background: var(--rand); margin: 0 0.25rem; }
 
-#seitenleiste { overflow: auto; border-right: 1px solid var(--rand); padding: 0 0.75rem 0.75rem; background: #fff; }
-#seitenleiste h2 { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--leise); margin: 1rem 0 0.375rem; }
-#liste { list-style: none; margin: 0; padding: 0; }
-#liste button { display: block; width: 100%; text-align: left; border: 1px solid transparent; padding: 0.375rem 0.5rem; }
-#liste button[aria-current="true"] { background: var(--auswahl); border-color: #15803d; font-weight: 600; }
-#liste button[aria-current="true"]::before { content: "✓ "; }
-#liste small { display: block; color: var(--leise); font-weight: 400; }
+/* Seitenleiste */
+#seitenleiste { grid-area: leiste; overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; background: var(--flaeche-2); border-right: 1px solid var(--rand); }
+#seitenleiste h2 { font-size: 0.75rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--leise); display: flex; align-items: center; gap: 0.5rem; }
+.zaehler:not(:empty) { font-size: 0.75rem; letter-spacing: 0; padding: 0 0.5rem; border-radius: 999px; background: var(--flaeche-3); color: var(--text); }
+.hinweis { color: var(--leise); }
+#liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.375rem; }
+#liste button { width: 100%; display: grid; grid-template-columns: 1fr; text-align: left; padding: 0.5rem 0.75rem; min-height: 3.25rem; gap: 0.125rem; box-shadow: none; }
+#liste button[aria-current="true"] { background: var(--auswahl); border-color: var(--auswahl-rand); box-shadow: inset 3px 0 0 var(--auswahl-rand); }
+#liste .name { font-weight: 600; }
+#liste button[aria-current="true"] .name::after { content: " ✓"; color: var(--auswahl-rand); }
+#liste small { color: var(--leise); font-weight: 400; display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
+.marke-klein { display: inline-flex; align-items: center; gap: 0.25rem; }
+.marke-klein::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 2px; background: currentColor; }
+.marke-klein.durchbr { color: var(--durchbrueche); }
+.marke-klein.einbau { color: var(--einbauteile); }
 
-#eigenschaften dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.625rem; margin: 0; }
+.karte { background: var(--flaeche); border: 1px solid var(--rand); border-radius: calc(var(--radius) + 2px); padding: 0.875rem; box-shadow: var(--schatten); display: flex; flex-direction: column; gap: 0.5rem; }
+#eigenschaften h2 { font-size: 1rem; text-transform: none; letter-spacing: -0.01em; color: var(--text); }
+#eigenschaften dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; margin: 0; }
 #eigenschaften dt { color: var(--leise); }
-#eigenschaften dd { margin: 0; }
+#eigenschaften dd { margin: 0; font-variant-numeric: tabular-nums; }
+#eigenschaften dd.gross { font-size: 1.0625rem; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-#masse table { width: 100%; border-collapse: collapse; margin: 0.25rem 0 0.75rem; font-variant-numeric: tabular-nums; }
-#masse caption { text-align: left; font-weight: 600; padding: 0.25rem 0; }
-#masse th, #masse td { text-align: left; padding: 0.1875rem 0.375rem; border-bottom: 1px solid #e4e4e7; vertical-align: top; }
-#masse .kette { margin: 0.125rem 0; }
-#masse .kette b { display: inline-block; min-width: 6.5rem; }
+#masse table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#masse caption { text-align: left; font-weight: 600; padding: 0.5rem 0 0.25rem; }
+#masse th, #masse td { text-align: left; padding: 0.25rem 0.375rem; border-bottom: 1px solid var(--rand); vertical-align: top; }
+#masse thead th { color: var(--leise); font-weight: 500; font-size: 0.8125rem; }
+#masse .kette { margin: 0.125rem 0; font-variant-numeric: tabular-nums; }
+#masse .kette b { display: block; font-weight: 600; font-size: 0.8125rem; color: var(--leise); }
 
-#ansicht { position: relative; overflow: hidden; }
-#ansicht canvas { display: block; width: 100%; height: 100%; }
+/* 3D-Ansicht */
+#ansicht { grid-area: ansicht; position: relative; overflow: hidden; background: radial-gradient(120% 90% at 50% 20%, var(--ansicht-oben), var(--ansicht-unten)); }
+#ansicht canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 #ansicht canvas:focus-visible { outline-offset: -4px; }
-.tastenhilfe { position: absolute; top: 0.5rem; left: 0.75rem; right: 0.75rem; margin: 0; color: var(--leise); font-size: 0.8125rem; pointer-events: none; }
-body.ziehen #ansicht { outline: 3px dashed var(--fokus); outline-offset: -6px; }
+body.leer #ansicht canvas { visibility: hidden; }
+body.ziehen #ansicht { outline: 3px dashed var(--fokus); outline-offset: -8px; }
 
-#legende { position: absolute; left: 0.75rem; bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.375rem 0.875rem; align-items: center; padding: 0.5rem 0.625rem; background: rgb(255 255 255 / 95%); border: 1px solid var(--rand); border-radius: 0.5rem; max-width: 36rem; }
-#legende .muster { display: inline-block; width: 1.25rem; height: 0; margin-right: 0.375rem; vertical-align: middle; border-top: 3px solid currentColor; }
-#legende .l-durchbrueche { color: var(--durchbrueche); }
-#legende .l-einbauteile { color: var(--einbauteile); }
+#startbild { position: absolute; z-index: 1; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 0.625rem; text-align: center; padding: 2rem; }
+body.leer #startbild { display: flex; }
+.startbild-icon { width: 4.5rem; height: 4.5rem; color: var(--rand-stark); margin-bottom: 0.5rem; }
+.startbild-titel { font-size: 1.25rem; font-weight: 650; }
+.startbild-text { color: var(--leise); max-width: 28rem; }
+kbd { font: inherit; font-size: 0.8125rem; padding: 0.0625rem 0.375rem; border: 1px solid var(--rand-stark); border-bottom-width: 2px; border-radius: 0.25rem; background: var(--flaeche); }
+#start-oeffnen { margin-top: 0.75rem; }
+
+.blick { position: absolute; z-index: 1; top: 0.75rem; right: 0.75rem; display: flex; gap: 0.25rem; padding: 0.25rem; background: var(--flaeche); border: 1px solid var(--rand); border-radius: calc(var(--radius) + 2px); box-shadow: var(--schatten); }
+.blick button { min-width: 2.75rem; padding: 0 0.625rem; justify-content: center; box-shadow: none; border-color: transparent; }
+.blick button[aria-pressed="true"] { background: var(--akzent-hell); border-color: var(--akzent); color: var(--akzent); }
+body.leer .blick { display: none; }
+
+#legende { position: absolute; z-index: 1; left: 0.75rem; bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.375rem 1rem; align-items: center; padding: 0.625rem 0.75rem; background: rgb(255 255 255 / 94%); color: #18181b; color-scheme: light; border: 1px solid #d4d4d8; border-radius: calc(var(--radius) + 2px); box-shadow: var(--schatten); max-width: 34rem; font-weight: 500; }
+#legende .muster { display: inline-block; width: 1.5rem; height: 0; margin-right: 0.375rem; vertical-align: middle; border-top: 3px solid currentColor; }
+#legende .l-durchbrueche { color: #1d4ed8; }
+#legende .l-einbauteile { color: #b13a0a; }
 #legende .l-einbauteile .muster { border-top-style: dashed; }
-#legende .l-gesamt { color: var(--gesamt); }
-#legende small { flex-basis: 100%; color: var(--leise); }
+#legende .l-gesamt { color: #18181b; }
+#legende small { flex-basis: 100%; color: #52525b; font-weight: 400; }
 
-dialog.werkplan { width: min(96vw, 94rem); height: 94vh; padding: 0; border: 1px solid var(--rand); border-radius: 0.625rem; display: flex; flex-direction: column; }
-dialog.werkplan::backdrop { background: rgb(0 0 0 / 35%); }
-.werkplan-leiste { display: flex; flex-wrap: wrap; gap: 0.625rem; align-items: center; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rand); }
-.werkplan-leiste h2 { margin: 0 auto 0 0; font-size: 1rem; }
-.werkplan-blatt { flex: 1; overflow: auto; background: #e4e4e7; padding: 1rem; }
-.werkplan-blatt svg { display: block; width: 100%; height: auto; box-shadow: 0 1px 6px rgb(0 0 0 / 20%); }
+/* Statusleiste */
+.statusleiste { grid-area: status; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.375rem 1rem; background: var(--flaeche); border-top: 1px solid var(--rand); color: var(--leise); font-size: 0.8125rem; }
+#status { color: var(--text); }
 
-/* Schmale Fenster und Tablets/Android: Seitenleiste über der Ansicht. */
+/* Werkplan-Dialog */
+dialog.werkplan { width: min(96vw, 94rem); height: 94vh; padding: 0; border: 1px solid var(--rand); border-radius: calc(var(--radius) + 4px); display: flex; flex-direction: column; background: var(--flaeche); color: var(--text); box-shadow: var(--schatten-gross); }
+dialog.werkplan::backdrop { background: rgb(10 14 20 / 45%); backdrop-filter: blur(2px); }
+.werkplan-leiste { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.625rem 1rem; border-bottom: 1px solid var(--rand); }
+.werkplan-leiste h2 { margin: 0 auto 0 0; font-size: 1rem; font-weight: 650; }
+.werkplan-blatt { flex: 1; overflow: auto; background: var(--flaeche-3); padding: 1.5rem; }
+.werkplan-blatt svg { display: block; width: 100%; height: auto; border-radius: 2px; box-shadow: var(--schatten-gross); }
+
+/* Schmale Fenster und Handys: Seitenleiste über der Ansicht. */
 @media (max-width: 48rem) {
-  body { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
-  #seitenleiste { border-right: 0; border-bottom: 1px solid var(--rand); max-height: 40vh; }
-  #legende small { display: none; }
+  /* Handy: Modell zuerst sehen, Liste und Maße darunter. */
+  body { grid-template: "kopf" auto "ansicht" auto "leiste" auto "status" auto / 1fr; }
+  html, body { height: auto; min-height: 100%; }
+  #seitenleiste { border-right: 0; border-top: 1px solid var(--rand); max-height: none; }
+  #ansicht { min-height: 60vh; }
+  #legende { gap: .25rem .75rem; padding: .4rem .6rem; }
+  #legende small, .unterzeile, .trenner { display: none; }
 }
-/* Touch-Geräte: Tastenhilfe ausblenden, sie gilt nur mit Tastatur. */
 @media (pointer: coarse) { .tastenhilfe { display: none; } }
-
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (prefers-contrast: more) {
-  :root { --rand: #18181b; --leise: #18181b; }
-  #liste small, #status { color: #18181b; }
+  :root { --rand: var(--rand-stark); --leise: var(--text); }
 }
-
-/* Windows-Kontrastdesigns: Systemfarben respektieren, Rahmen erhalten. */
 @media (forced-colors: active) {
   #liste button[aria-current="true"] { border: 2px solid Highlight; }
   #legende .muster { border-top-color: CanvasText; }
+  .blick button[aria-pressed="true"] { border: 2px solid Highlight; }
 }

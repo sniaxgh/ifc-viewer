@@ -101,7 +101,9 @@ jobs:
             --out ifc-viewer-android.apk ausgerichtet.apk
           "${build_tools}/apksigner" verify --print-certs ifc-viewer-android.apk
           # Die Dateizuordnung muss im fertigen Manifest stehen.
-          "${build_tools}/aapt" dump xmltree ifc-viewer-android.apk --file AndroidManifest.xml | grep -q 'application/octet-stream'
+          "${build_tools}/aapt2" dump xmltree --file AndroidManifest.xml ifc-viewer-android.apk > manifest.txt || { echo "::error::aapt2 konnte das Manifest nicht lesen"; exit 1; }
+          grep -n 'mimeType\|intent.action' manifest.txt || true
+          grep -q 'application/octet-stream' manifest.txt || { echo "::error::IFC-Dateizuordnung fehlt im Manifest der APK"; exit 1; }
           rm signier.jks
           ls -lh ifc-viewer-android.apk
 

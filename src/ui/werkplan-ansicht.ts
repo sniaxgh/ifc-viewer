@@ -1,0 +1,97 @@
+import { jsPDF } from 'jspdf';
+import { svg2pdf } from 'svg2pdf.js';
+import { bemasse } from '../core/bemassung';
+import type { Fertigteil } from '../core/model';
+import { BLATT, werkplan, type WerkplanKopf } from '../core/werkplan';
+
+/** Zeigt den Werkplan eines Fertigteils in einem Overlay und bietet den PDF-Export an. */
+export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: WerkplanKopf): void {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'werkplan';
+  const leiste = document.createElement('div');
+  leiste.className = 'werkplan-leiste';
+  const titel = document.createElement('strong');
+  titel.textContent = `Werkplan ${f.name}`;
+  const pdfEins = knopf('PDF speichern');
+  const pdfAlle = knopf(`Alle ${alle.length} als PDF`);
+  const schliessen = knopf('Schließen');
+  leiste.append(titel, pdfEins, pdfAlle, schliessen);
+
+  const blatt = document.createElement('div');
+  blatt.className = 'werkplan-blatt';
+  blatt.append(svgElement(werkplan(f, bemasse(f), kopf).svg));
+  dialog.append(leiste, blatt);
+  document.body.append(dialog);
+  dialog.showModal();
+
+  schliessen.addEventListener('click', () => { dialog.close(); });
+  dialog.addEventListener('close', () => { dialog.remove(); });
+  pdfEins.addEventListener('click', () => { void exportiere([f], kopf, `Werkplan ${f.name}.pdf`, pdfEins); });
+  pdfAlle.addEventListener('click', () => { void exportiere(alle, kopf, `Werkplaene ${kopf.datei}.pdf`, pdfAlle); });
+}
+
+async function exportiere(teile: readonly Fertigteil[], kopf: WerkplanKopf, dateiname: string, ausloeser: HTMLButtonElement): Promise<void> {
+  const text = ausloeser.textContent;
+  ausloeser.disabled = true;
+  ausloeser.textContent = 'Erzeuge PDF …';
+  try {
+    const pdf = await erzeugePdf(teile, kopf);
+    await speichere(pdf, dateiname);
+  } catch (fehler) {
+    ausloeser.textContent = `Fehler: ${String(fehler)}`;
+    return;
+  } finally {
+    ausloeser.disabled = false;
+  }
+  ausloeser.textContent = text;
+}
+
+/** Ein A3-Blatt pro Fertigteil, Vektorgrafik (Linien bleiben scharf). */
+export async function erzeugePdf(teile: readonly Fertigteil[], kopf: WerkplanKopf): Promise<Uint8Array> {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
+  const ablage = document.createElement('div');
+  ablage.style.cssText = 'position:fixed;left:-10000px;top:0';
+  document.body.append(ablage);
+  try {
+    for (const [i, f] of teile.entries()) {
+      if (i > 0) doc.addPage('a3', 'landscape');
+      const svg = svgElement(werkplan(f, bemasse(f), kopf).svg);
+      ablage.replaceChildren(svg);
+      await svg2pdf(svg, doc, { x: 0, y: 0, width: BLATT.breite, height: BLATT.hoehe });
+    }
+  } finally {
+    ablage.remove();
+  }
+  return new Uint8Array(doc.output('arraybuffer'));
+}
+
+async function speichere(daten: Uint8Array, dateiname: string): Promise<void> {
+  if ('__TAURI_INTERNALS__' in window) {
+    const { save } = await import('@tauri-apps/plugin-dialog');
+    const { writeFile } = await import('@tauri-apps/plugin-fs');
+    const pfad = await save({ defaultPath: dateiname, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (pfad !== null) await writeFile(pfad, daten);
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([daten.slice().buffer], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = dateiname;
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); }, 10_000);
+}
+
+function svgElement(svgText: string): SVGSVGElement {
+  // Der SVG-Text stammt aus core/werkplan, das alle Texte aus der IFC-Datei escaped.
+  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (!(svg instanceof SVGSVGElement)) throw new Error('Werkplan-SVG ungültig');
+  return document.importNode(svg, true);
+}
+
+function knopf(beschriftung: string): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = beschriftung;
+  return b;
+}

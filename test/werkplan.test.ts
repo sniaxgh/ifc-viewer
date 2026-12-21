@@ -47,5 +47,8 @@ describe('Werkplan', () => {
     expect(wp.svg).toContain('Aussparung: Aussparung 300 × 300 × 100');
     expect(wp.svg).toContain('D1 &lt;script&gt;&amp;');
     expect(wp.svg).not.toContain('<script>');
+    // Für Screenreader: SVG als Bild mit Titel und Beschreibung.
+    expect(wp.svg).toContain('role="img"');
+    expect(wp.svg).toContain('<title id="wp-titel">Werkplan D1 &lt;script&gt;&amp;</title>');
   });
 });

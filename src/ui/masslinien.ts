@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { type Achse, type Bemassung, type KettenArt } from '../core/bemassung';
 
 /** Farben wie im 3D-Modell: Durchbrüche blau, Einbauteile orange, Gesamtmaß dunkelgrau. */
-export const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#c2410c', gesamt: '#27272a' };
+export const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#b13a0a', gesamt: '#27272a' };
 type P = readonly [number, number, number];
 
 /**
@@ -65,7 +65,13 @@ export function masslinien(b: Bemassung): THREE.Group {
   for (const art of Object.keys(linien) as KettenArt[]) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(linien[art], 3));
-    gruppe.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: FARBEN[art], depthTest: false })));
+    // Einbauteile zusätzlich gestrichelt, damit die Ketten nicht nur über die Farbe unterscheidbar sind.
+    const material = art === 'einbauteile'
+      ? new THREE.LineDashedMaterial({ color: FARBEN[art], depthTest: false, dashSize: abstand * 0.25, gapSize: abstand * 0.12 })
+      : new THREE.LineBasicMaterial({ color: FARBEN[art], depthTest: false });
+    const segmente = new THREE.LineSegments(geo, material);
+    segmente.computeLineDistances();
+    gruppe.add(segmente);
   }
   gruppe.renderOrder = 10;
   return gruppe;

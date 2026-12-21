@@ -11,4 +11,9 @@ Was hier steht, wird möglichst durch Werkzeuge erzwungen. Steht eine Regel nur 
    - `ui/*`: Viewer, Werkplan, App-Shell.
 4. **Einheiten**: Alle Längen in Millimetern als `number`. Umrechnung passiert ausschließlich in `core/ifc-import`.
 5. **Tests**: Verhalten von außen testen (Boundary-Tests gegen die öffentliche Funktion eines Moduls), keine gespiegelten Implementierungsdetails. Sollmaße stammen aus `test/fixtures/sollmasse.json`, erzeugt von `scripts/make_fixtures.py`.
-6. **Fertig heißt**: `npm run check` ist grün (Typecheck, Lint, Tests).
+6. **Barrierefreiheit** (WCAG 2.1 AA, per `npm run test:a11y` in CI geprüft):
+   - Alles per Tastatur bedienbar, Fokus sichtbar; neue Bedienelemente sind echte `<button>`/`<input>`.
+   - Information nie nur über Farbe (Maßketten: Farbe **und** Strichart **und** Beschriftung).
+   - Alles, was die 3D-Ansicht oder der Werkplan zeigt, steht auch als Text im Dokument (Maßtabelle).
+   - Größen in `rem`, Knöpfe mindestens 44 px hoch.
+7. **Fertig heißt**: `npm run check` und `npm run test:a11y` sind grün.

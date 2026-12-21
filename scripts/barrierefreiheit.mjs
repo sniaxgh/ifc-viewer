@@ -1,0 +1,87 @@
+// Barrierefreiheits-Prüfung im echten Browser (axe-core, WCAG 2.1 AA) plus Tastatur-Durchlauf.
+// Aufruf: npm run test:a11y   (startet selbst einen Vite-Server)
+// Umgebungsvariable CHROME_PATH: optionaler Pfad zu einem installierten Chrome.
+import { chromium } from 'playwright';
+import { AxeBuilder } from '@axe-core/playwright';
+import { createServer } from 'vite';
+import { fileURLToPath } from 'node:url';
+
+const wurzel = fileURLToPath(new URL('..', import.meta.url));
+const server = await createServer({ root: wurzel, server: { port: 1421, strictPort: true }, logLevel: 'error' });
+await server.listen();
+
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+const kontext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const seite = await kontext.newPage();
+let fehler = 0;
+
+async function pruefe(zustand) {
+  const ergebnis = await new AxeBuilder({ page: seite }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  for (const v of ergebnis.violations) {
+    fehler++;
+    console.error(`✗ [${zustand}] ${v.id} (${v.impact}): ${v.help}`);
+    for (const n of v.nodes.slice(0, 3)) console.error(`    ${n.target.join(' ')}: ${n.failureSummary?.split('\n')[1] ?? ''}`);
+  }
+  console.log(`${ergebnis.violations.length === 0 ? '✓' : '✗'} ${zustand}: ${ergebnis.passes.length} Regeln bestanden, ${ergebnis.violations.length} verletzt`);
+}
+
+function erwarte(bedingung, text) {
+  if (bedingung) { console.log(`✓ ${text}`); return; }
+  fehler++;
+  console.error(`✗ ${text}`);
+}
+
+try {
+  await seite.goto('http://localhost:1421/');
+  await pruefe('Start ohne Datei');
+
+  await seite.setInputFiles('#datei', `${wurzel}test/fixtures/wand-durchbruch-ifc4.ifc`);
+  await seite.waitForFunction(() => document.getElementById('status')?.textContent?.includes('geladen'));
+  await pruefe('Datei geladen');
+
+  // Nur Tastatur: Sprunglink, Liste, Auswahl, 3D-Ansicht, Werkplan.
+  await seite.keyboard.press('Tab');
+  erwarte(await seite.evaluate(() => document.activeElement?.classList.contains('sprunglink')), 'Erster Tab-Stopp ist der Sprunglink');
+  await seite.locator('#liste button').first().focus();
+  await seite.keyboard.press('Enter');
+  erwarte(await seite.locator('#liste button[aria-current="true"]').count() === 1, 'Enter wählt ein Fertigteil (aria-current)');
+  erwarte((await seite.textContent('#status'))?.includes('ausgewählt') === true, 'Auswahl wird im Status angesagt');
+  erwarte(await seite.locator('#masse table').count() >= 2, 'Maße stehen als Tabellen im Dokument');
+  await pruefe('Fertigteil ausgewählt');
+
+  await seite.locator('#ansicht canvas').focus();
+  erwarte(await seite.evaluate(() => document.activeElement?.tagName === 'CANVAS'), '3D-Ansicht ist per Tastatur erreichbar');
+  const vorher = await seite.locator('#ansicht canvas').screenshot();
+  await seite.keyboard.press('ArrowLeft');
+  await seite.waitForTimeout(150);
+  const nachher = await seite.locator('#ansicht canvas').screenshot();
+  erwarte(!vorher.equals(nachher), 'Pfeiltaste dreht die 3D-Ansicht');
+
+  await seite.locator('#werkplan').focus();
+  await seite.keyboard.press('Enter');
+  await seite.waitForSelector('dialog.werkplan[open]');
+  erwarte(await seite.evaluate(() => document.activeElement?.textContent === 'PDF speichern'), 'Werkplan-Dialog setzt den Fokus auf „PDF speichern“');
+  await pruefe('Werkplan-Dialog');
+  await seite.keyboard.press('Escape');
+  erwarte(await seite.evaluate(() => document.activeElement?.id === 'werkplan'), 'Escape schließt den Dialog, Fokus zurück auf „Werkplan …“');
+
+  if (process.env.BELEGE) await seite.screenshot({ path: `${process.env.BELEGE}/a11y-desktop.png` });
+  // Schmales Fenster bzw. Handy: gleiche Regeln, Knöpfe mindestens 44 px hoch.
+  await seite.setViewportSize({ width: 390, height: 844 });
+  await pruefe('Schmales Fenster (Handy)');
+  const kleinste = await seite.evaluate(() => Math.min(...[...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height)));
+  erwarte(kleinste >= 44, `Knöpfe sind mindestens 44 px hoch (kleinster: ${Math.round(kleinste)} px)`);
+  if (process.env.BELEGE) await seite.screenshot({ path: `${process.env.BELEGE}/a11y-handy.png` });
+} finally {
+  await browser.close();
+  await server.close();
+}
+
+if (fehler > 0) {
+  console.error(`\n${fehler} Barrierefreiheits-Probleme gefunden.`);
+  process.exit(1);
+}
+console.log('\nBarrierefreiheit: alles bestanden.');

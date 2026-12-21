@@ -1,7 +1,7 @@
 import type { Fertigteil, Modell } from '../core/model';
 import { ladeModell } from '../core/ifc-import';
 import { WEB_IFC_WASM_URL } from '../core/ifc-import/wasm-browser';
-import { bemasse } from '../core/bemassung';
+import { bemasse, KETTEN_TITEL } from '../core/bemassung';
 import { entsorgeMasslinien, masslinien } from './masslinien';
 import { Viewer3D } from './viewer';
 import { beiZugeordnetenDateien } from './tauri-dateien';
@@ -14,7 +14,7 @@ function element<T extends HTMLElement>(id: string, art: new () => T): T {
 }
 
 const ansicht = element('ansicht', HTMLElement);
-const status = element('status', HTMLSpanElement);
+const status = element('status', HTMLParagraphElement);
 const knopfOeffnen = element('oeffnen', HTMLButtonElement);
 const knopfAlles = element('alles', HTMLButtonElement);
 const knopfAllesBemassen = element('alle-bemassen', HTMLButtonElement);
@@ -26,6 +26,8 @@ const liste = element('liste', HTMLUListElement);
 const eigenschaften = element('eigenschaften', HTMLElement);
 const eName = element('e-name', HTMLHeadingElement);
 const eWerte = element('e-werte', HTMLDListElement);
+const masseBereich = element('masse', HTMLElement);
+const masseInhalt = element('masse-inhalt', HTMLDivElement);
 
 let modell: Modell | undefined;
 const viewer = new Viewer3D(ansicht, (f) => { zeigeAuswahl(f); });
@@ -40,6 +42,7 @@ function zeigeMasse(teile: readonly Fertigteil[]): void {
 }
 
 async function oeffne(datei: File): Promise<void> {
+  status.setAttribute('role', 'status');
   status.textContent = `Lade ${datei.name} …`;
   dateiname = datei.name;
   const start = performance.now();
@@ -47,10 +50,12 @@ async function oeffne(datei: File): Promise<void> {
     modell = await ladeModell(new Uint8Array(await datei.arrayBuffer()), { wasmUrl: WEB_IFC_WASM_URL });
   } catch (fehler) {
     status.textContent = `Fehler beim Laden von ${datei.name}: ${String(fehler)}`;
+    status.setAttribute('role', 'alert');
     return;
   }
   const sek = ((performance.now() - start) / 1000).toFixed(1);
-  status.textContent = `${datei.name} · ${modell.schema} · ${modell.fertigteile.length} Fertigteile · ${sek} s`;
+  status.textContent = `${datei.name} geladen: ${modell.schema}, ${modell.fertigteile.length} Fertigteile, ${sek} Sekunden.`;
+  viewer.beschreibe(`3D-Ansicht von ${datei.name} mit ${modell.fertigteile.length} Fertigteilen`);
   viewer.zeigeModell(modell);
   zeigeListe(modell);
   zeigeAuswahl(undefined);
@@ -62,31 +67,103 @@ async function oeffne(datei: File): Promise<void> {
 function zeigeListe(m: Modell): void {
   liste.replaceChildren(...m.fertigteile.map((f) => {
     const li = document.createElement('li');
-    li.dataset['id'] = String(f.id);
-    li.textContent = f.name;
+    const knopf = document.createElement('button');
+    knopf.type = 'button';
+    knopf.dataset['id'] = String(f.id);
+    knopf.textContent = f.name;
     const info = document.createElement('small');
-    info.textContent = `${f.grundkoerper.ifcTyp} · ${f.durchbrueche.length} Durchbr. · ${f.einbauteile.length} Einbaut.`;
-    li.append(info);
-    li.addEventListener('click', () => {
+    info.textContent = `${f.grundkoerper.ifcTyp} · ${f.durchbrueche.length} Durchbrüche · ${f.einbauteile.length} Einbauteile`;
+    knopf.append(info);
+    knopf.addEventListener('click', () => {
       viewer.waehleAus(f);
       viewer.einpassen(f);
       zeigeAuswahl(f);
     });
+    // Pfeiltasten wandern durch die Liste.
+    knopf.addEventListener('keydown', (e) => {
+      const nachbar = e.key === 'ArrowDown' ? li.nextElementSibling : e.key === 'ArrowUp' ? li.previousElementSibling : null;
+      const ziel = nachbar?.querySelector('button');
+      if (ziel) { e.preventDefault(); ziel.focus(); }
+    });
+    li.append(knopf);
     return li;
   }));
 }
 
 let auswahl: Fertigteil | undefined;
 
+/** Alle Maße des gewählten Teils als Text und Tabellen: für Screenreader und zum Nachlesen. */
+function zeigeMassTabelle(f: Fertigteil | undefined): void {
+  masseBereich.hidden = f === undefined;
+  if (!f) { masseInhalt.replaceChildren(); return; }
+  const b = bemasse(f);
+  const teile: HTMLElement[] = [];
+  const absatz = (text: string): HTMLParagraphElement => { const p = document.createElement('p'); p.textContent = text; return p; };
+  teile.push(absatz(`Außenmaß: Länge ${b.aussenmass.laenge} mm, Breite ${b.aussenmass.breite} mm, Höhe ${b.aussenmass.hoehe} mm. Alle Lagen in mm ab der Bezugskante (x Länge, y Breite, z Höhe).`));
+  if (b.durchbrueche.length > 0) {
+    teile.push(tabelle('Durchbrüche und Aussparungen', ['Kürzel', 'Art', 'Größe x × y × z', 'Lage x / y / z'],
+      b.durchbrueche.map((d) => [d.kurz === d.name ? d.name : `${d.kurz} (${d.name})`, d.durchgehend ? 'Durchbruch' : 'Aussparung', d.groesse.join(' × '), d.min.join(' / ')])));
+  }
+  if (b.einbauteile.length > 0) {
+    teile.push(tabelle('Einbauteile (Mittelpunkt)', ['Kürzel', 'Name', 'Mitte x / y / z'],
+      b.einbauteile.map((e) => [e.kurz, e.name, e.mitte.join(' / ')])));
+  }
+  const ueberschrift = document.createElement('h3');
+  ueberschrift.textContent = 'Maßketten';
+  ueberschrift.className = 'nur-screenreader';
+  teile.push(ueberschrift);
+  const achsName = { x: 'Länge (x)', y: 'Breite (y)', z: 'Höhe (z)' } as const;
+  for (const k of b.massketten) {
+    const p = document.createElement('p');
+    p.className = 'kette';
+    const titel = document.createElement('b');
+    titel.textContent = `${achsName[k.achse]}, ${KETTEN_TITEL[k.art]}:`;
+    p.append(titel, ` ${k.kettenmasse.map((m) => (m.bezug === undefined ? `${m.wert}` : `${m.wert} (${m.bezug})`)).join(' · ')} mm`);
+    teile.push(p);
+  }
+  masseInhalt.replaceChildren(...teile);
+}
+
+function tabelle(titel: string, kopf: readonly string[], zeilen: readonly (readonly string[])[]): HTMLTableElement {
+  const t = document.createElement('table');
+  const cap = t.createCaption();
+  cap.textContent = titel;
+  const kopfZeile = t.createTHead().insertRow();
+  kopf.forEach((k) => {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = k;
+    kopfZeile.append(th);
+  });
+  const rumpf = t.createTBody();
+  for (const z of zeilen) {
+    const tr = rumpf.insertRow();
+    z.forEach((wert, i) => {
+      const zelle = i === 0 ? document.createElement('th') : document.createElement('td');
+      if (i === 0) zelle.setAttribute('scope', 'row');
+      zelle.textContent = wert;
+      tr.append(zelle);
+    });
+  }
+  return t;
+}
+
 function zeigeAuswahl(f: Fertigteil | undefined): void {
   auswahl = f;
   knopfWerkplan.disabled = f === undefined;
   zeigeMasse(f ? [f] : []);
-  for (const li of liste.querySelectorAll('li')) li.setAttribute('aria-selected', String(f !== undefined && li.dataset['id'] === String(f.id)));
+  for (const b of liste.querySelectorAll('button')) {
+    if (f !== undefined && b.dataset['id'] === String(f.id)) b.setAttribute('aria-current', 'true');
+    else b.removeAttribute('aria-current');
+  }
+  zeigeMassTabelle(f);
   eigenschaften.hidden = f === undefined;
   if (!f) return;
   eName.textContent = f.name;
   const b = bemasse(f);
+  status.setAttribute('role', 'status');
+  status.textContent = `${f.name} ausgewählt: ${b.aussenmass.laenge} × ${b.aussenmass.breite} × ${b.aussenmass.hoehe} mm, ${b.durchbrueche.length} Durchbrüche, ${b.einbauteile.length} Einbauteile. Maße stehen in der Maßtabelle.`;
+  viewer.beschreibe(`3D-Ansicht, ausgewählt: ${f.name}`);
   const werte: [string, string][] = [
     ['Außenmaß', `${b.aussenmass.laenge} × ${b.aussenmass.breite} × ${b.aussenmass.hoehe} mm`],
     ['IFC-Typ', f.grundkoerper.ifcTyp],
@@ -105,6 +182,10 @@ function zeigeAuswahl(f: Fertigteil | undefined): void {
 }
 
 knopfOeffnen.addEventListener('click', () => { eingabe.click(); });
+// Tastenkürzel: Strg/Cmd + O öffnet eine Datei.
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); eingabe.click(); }
+});
 knopfAlles.addEventListener('click', () => {
   viewer.waehleAus(undefined);
   viewer.einpassen();

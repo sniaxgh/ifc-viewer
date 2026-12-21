@@ -9,6 +9,7 @@ Desktop-App (Tauri, macOS zuerst, später Windows), die IFC-Dateien öffnet und 
 ## Befehle
 
 - `npm run check` – Typecheck, Lint, Tests. Muss vor jedem Commit grün sein.
+- `npm run test:a11y` – Barrierefreiheit im echten Browser (axe-core + Tastatur-Durchlauf)
 - `npm run dev` – Web-Oberfläche im Browser (ohne Tauri)
 - `npm run tauri dev` / `npm run tauri build` – Desktop-App
 - `python3 scripts/make_fixtures.py` – Test-IFCs neu erzeugen (braucht `pip install ifcopenshell numpy`)

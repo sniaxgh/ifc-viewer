@@ -1,30 +1,89 @@
-:root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; color: #18181b; }
+/* Größen in rem, damit Zoomen (Cmd/Strg +) und Systemschriftgröße greifen. */
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 100%;
+  color: #18181b;
+  --rand: #a1a1aa;
+  --leise: #52525b;           /* 7.5:1 auf Weiß */
+  --fokus: #1d4ed8;
+  --durchbrueche: #1d4ed8;    /* 6.7:1 */
+  --einbauteile: #b13a0a;     /* 5.9:1 */
+  --gesamt: #18181b;
+  --auswahl: #dcfce7;
+}
 html, body { margin: 0; height: 100%; }
-body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 260px 1fr; }
-.toolbar { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #d4d4d8; background: #fafafa; }
-#status { color: #52525b; }
-#seitenleiste { overflow: auto; border-right: 1px solid #d4d4d8; padding: 0 12px 12px; background: #fff; }
-#seitenleiste h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #71717a; margin: 14px 0 6px; }
+body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(16rem, 22rem) 1fr; font-size: 0.875rem; line-height: 1.45; }
+
+.nur-screenreader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sprunglink { position: absolute; left: 0.5rem; top: -3rem; z-index: 10; padding: 0.5rem 0.75rem; background: #fff; border: 2px solid var(--fokus); border-radius: 0.375rem; }
+.sprunglink:focus { top: 0.5rem; }
+
+/* Deutlich sichtbarer Fokus für Tastaturbedienung. */
+:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+
+button { font: inherit; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--rand); border-radius: 0.375rem; background: #fff; color: inherit; cursor: pointer; }
+button:hover:not(:disabled) { background: #f4f4f5; }
+button:disabled { color: #71717a; cursor: not-allowed; }
+
+.toolbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rand); background: #fafafa; }
+.knoepfe { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#status { margin: 0; color: var(--leise); }
+
+#seitenleiste { overflow: auto; border-right: 1px solid var(--rand); padding: 0 0.75rem 0.75rem; background: #fff; }
+#seitenleiste h2 { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--leise); margin: 1rem 0 0.375rem; }
 #liste { list-style: none; margin: 0; padding: 0; }
-#liste li { padding: 5px 8px; border-radius: 6px; cursor: pointer; }
-#liste li:hover { background: #f4f4f5; }
-#liste li[aria-selected="true"] { background: #dcfce7; font-weight: 600; }
-#liste li small { color: #71717a; font-weight: 400; display: block; }
-#eigenschaften dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; }
-#eigenschaften dt { color: #71717a; }
+#liste button { display: block; width: 100%; text-align: left; border: 1px solid transparent; padding: 0.375rem 0.5rem; }
+#liste button[aria-current="true"] { background: var(--auswahl); border-color: #15803d; font-weight: 600; }
+#liste button[aria-current="true"]::before { content: "✓ "; }
+#liste small { display: block; color: var(--leise); font-weight: 400; }
+
+#eigenschaften dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.625rem; margin: 0; }
+#eigenschaften dt { color: var(--leise); }
 #eigenschaften dd { margin: 0; }
+
+#masse table { width: 100%; border-collapse: collapse; margin: 0.25rem 0 0.75rem; font-variant-numeric: tabular-nums; }
+#masse caption { text-align: left; font-weight: 600; padding: 0.25rem 0; }
+#masse th, #masse td { text-align: left; padding: 0.1875rem 0.375rem; border-bottom: 1px solid #e4e4e7; vertical-align: top; }
+#masse .kette { margin: 0.125rem 0; }
+#masse .kette b { display: inline-block; min-width: 6.5rem; }
+
 #ansicht { position: relative; overflow: hidden; }
 #ansicht canvas { display: block; width: 100%; height: 100%; }
-body.ziehen #ansicht { outline: 3px dashed #3b82f6; outline-offset: -6px; }
-dialog.werkplan { width: min(96vw, 1500px); height: 94vh; padding: 0; border: 1px solid #a1a1aa; border-radius: 10px; display: flex; flex-direction: column; }
+#ansicht canvas:focus-visible { outline-offset: -4px; }
+.tastenhilfe { position: absolute; top: 0.5rem; left: 0.75rem; right: 0.75rem; margin: 0; color: var(--leise); font-size: 0.8125rem; pointer-events: none; }
+body.ziehen #ansicht { outline: 3px dashed var(--fokus); outline-offset: -6px; }
+
+#legende { position: absolute; left: 0.75rem; bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.375rem 0.875rem; align-items: center; padding: 0.5rem 0.625rem; background: rgb(255 255 255 / 95%); border: 1px solid var(--rand); border-radius: 0.5rem; max-width: 36rem; }
+#legende .muster { display: inline-block; width: 1.25rem; height: 0; margin-right: 0.375rem; vertical-align: middle; border-top: 3px solid currentColor; }
+#legende .l-durchbrueche { color: var(--durchbrueche); }
+#legende .l-einbauteile { color: var(--einbauteile); }
+#legende .l-einbauteile .muster { border-top-style: dashed; }
+#legende .l-gesamt { color: var(--gesamt); }
+#legende small { flex-basis: 100%; color: var(--leise); }
+
+dialog.werkplan { width: min(96vw, 94rem); height: 94vh; padding: 0; border: 1px solid var(--rand); border-radius: 0.625rem; display: flex; flex-direction: column; }
 dialog.werkplan::backdrop { background: rgb(0 0 0 / 35%); }
-.werkplan-leiste { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #d4d4d8; }
-.werkplan-leiste strong { margin-right: auto; }
-.werkplan-blatt { flex: 1; overflow: auto; background: #e4e4e7; padding: 16px; }
+.werkplan-leiste { display: flex; flex-wrap: wrap; gap: 0.625rem; align-items: center; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rand); }
+.werkplan-leiste h2 { margin: 0 auto 0 0; font-size: 1rem; }
+.werkplan-blatt { flex: 1; overflow: auto; background: #e4e4e7; padding: 1rem; }
 .werkplan-blatt svg { display: block; width: 100%; height: auto; box-shadow: 0 1px 6px rgb(0 0 0 / 20%); }
-#legende { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 10px; background: rgb(255 255 255 / 92%); border: 1px solid #d4d4d8; border-radius: 8px; max-width: 520px; }
-#legende span::before { content: ""; display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; background: currentColor; }
-#legende .l-durchbrueche { color: #1d4ed8; }
-#legende .l-einbauteile { color: #c2410c; }
-#legende .l-gesamt { color: #27272a; }
-#legende small { flex-basis: 100%; color: #52525b; }
+
+/* Schmale Fenster und Tablets/Android: Seitenleiste über der Ansicht. */
+@media (max-width: 48rem) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+  #seitenleiste { border-right: 0; border-bottom: 1px solid var(--rand); max-height: 40vh; }
+  #legende small { display: none; }
+}
+/* Touch-Geräte: Tastenhilfe ausblenden, sie gilt nur mit Tastatur. */
+@media (pointer: coarse) { .tastenhilfe { display: none; } }
+
+@media (prefers-contrast: more) {
+  :root { --rand: #18181b; --leise: #18181b; }
+  #liste small, #status { color: #18181b; }
+}
+
+/* Windows-Kontrastdesigns: Systemfarben respektieren, Rahmen erhalten. */
+@media (forced-colors: active) {
+  #liste button[aria-current="true"] { border: 2px solid Highlight; }
+  #legende .muster { border-top-color: CanvasText; }
+}

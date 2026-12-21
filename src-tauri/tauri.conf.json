@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "IFC-Viewer Fertigteile", "width": 1400, "height": 900, "dragDropEnabled": false }],
+    "windows": [{ "title": "IFC-Viewer Fertigteile", "width": 1400, "height": 900, "dragDropEnabled": false, "zoomHotkeysEnabled": true }],
     "security": { "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:" }
   },
   "bundle": {

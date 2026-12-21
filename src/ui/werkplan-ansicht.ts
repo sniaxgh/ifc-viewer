@@ -10,8 +10,10 @@ export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: 
   dialog.className = 'werkplan';
   const leiste = document.createElement('div');
   leiste.className = 'werkplan-leiste';
-  const titel = document.createElement('strong');
+  const titel = document.createElement('h2');
+  titel.id = 'werkplan-titel';
   titel.textContent = `Werkplan ${f.name}`;
+  dialog.setAttribute('aria-labelledby', titel.id);
   const pdfEins = knopf('PDF speichern');
   const pdfAlle = knopf(`Alle ${alle.length} als PDF`);
   const schliessen = knopf('Schließen');
@@ -19,13 +21,23 @@ export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: 
 
   const blatt = document.createElement('div');
   blatt.className = 'werkplan-blatt';
+  // Scrollbereich: per Tastatur fokussierbar und benannt.
+  blatt.tabIndex = 0;
+  blatt.setAttribute('role', 'region');
+  blatt.setAttribute('aria-label', 'Werkplan-Vorschau, mit Pfeiltasten scrollen');
   blatt.append(svgElement(werkplan(f, bemasse(f), kopf).svg));
   dialog.append(leiste, blatt);
   document.body.append(dialog);
   dialog.showModal();
 
+  // Fokus beim Öffnen auf die Hauptaktion, beim Schließen zurück zum auslösenden Knopf.
+  const vorher = document.activeElement;
+  pdfEins.focus();
   schliessen.addEventListener('click', () => { dialog.close(); });
-  dialog.addEventListener('close', () => { dialog.remove(); });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (vorher instanceof HTMLElement) vorher.focus();
+  });
   pdfEins.addEventListener('click', () => { void exportiere([f], kopf, `Werkplan ${f.name}.pdf`, pdfEins); });
   pdfAlle.addEventListener('click', () => { void exportiere(alle, kopf, `Werkplaene ${kopf.datei}.pdf`, pdfAlle); });
 }
@@ -33,6 +45,7 @@ export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: 
 async function exportiere(teile: readonly Fertigteil[], kopf: WerkplanKopf, dateiname: string, ausloeser: HTMLButtonElement): Promise<void> {
   const text = ausloeser.textContent;
   ausloeser.disabled = true;
+  ausloeser.setAttribute('aria-busy', 'true');
   ausloeser.textContent = 'Erzeuge PDF …';
   try {
     const pdf = await erzeugePdf(teile, kopf);
@@ -42,6 +55,7 @@ async function exportiere(teile: readonly Fertigteil[], kopf: WerkplanKopf, date
     return;
   } finally {
     ausloeser.disabled = false;
+    ausloeser.removeAttribute('aria-busy');
   }
   ausloeser.textContent = text;
 }
@@ -49,6 +63,10 @@ async function exportiere(teile: readonly Fertigteil[], kopf: WerkplanKopf, date
 /** Ein A3-Blatt pro Fertigteil, Vektorgrafik (Linien bleiben scharf). */
 export async function erzeugePdf(teile: readonly Fertigteil[], kopf: WerkplanKopf): Promise<Uint8Array> {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
+  // Titel und Sprache für Screenreader und PDF-Betrachter.
+  doc.setProperties({ title: teile.length === 1 ? `Werkplan ${teile[0]?.name ?? ''}` : `Werkpläne ${kopf.datei}`, subject: 'Werkplan Betonfertigteil', creator: 'IFC-Viewer Fertigteile' });
+  doc.setLanguage('de-DE');
+  doc.setDisplayMode('fullwidth', 'continuous', 'UseOutlines');
   const ablage = document.createElement('div');
   ablage.style.cssText = 'position:fixed;left:-10000px;top:0';
   document.body.append(ablage);
@@ -58,6 +76,8 @@ export async function erzeugePdf(teile: readonly Fertigteil[], kopf: WerkplanKop
       const svg = svgElement(werkplan(f, bemasse(f), kopf).svg);
       ablage.replaceChildren(svg);
       await svg2pdf(svg, doc, { x: 0, y: 0, width: BLATT.breite, height: BLATT.hoehe });
+      // Lesezeichen je Fertigteil, damit man im PDF direkt springen kann.
+      doc.outline.add(null, f.name, { pageNumber: i + 1 });
     }
   } finally {
     ablage.remove();

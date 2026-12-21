@@ -46,6 +46,35 @@ jobs:
       - name: Android-Projekt erzeugen
         run: npx tauri android init --ci
 
+      # Android kennt für .ifc keinen Dateityp. Dateimanager, Downloads und Messenger melden
+      # solche Dateien meist als application/octet-stream. Damit die App beim Antippen einer
+      # IFC-Datei und beim Teilen vorgeschlagen wird, bekommt die Hauptaktivität passende Filter.
+      - name: Dateizuordnung für IFC eintragen
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('src-tauri/gen/android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          typen = ['application/octet-stream', 'application/x-step', 'application/step', 'application/ifc', 'application/x-ifc', 'model/ifc']
+          daten = ''.join(f'<data android:mimeType="{t}" />' for t in typen)
+          filter = (
+              '<intent-filter android:label="IFC-Viewer">'
+              '<action android:name="android.intent.action.VIEW" />'
+              '<category android:name="android.intent.category.DEFAULT" />'
+              '<category android:name="android.intent.category.BROWSABLE" />'
+              '<data android:scheme="content" /><data android:scheme="file" />' + daten +
+              '</intent-filter>'
+              '<intent-filter android:label="IFC-Viewer">'
+              '<action android:name="android.intent.action.SEND" />'
+              '<category android:name="android.intent.category.DEFAULT" />' + daten +
+              '</intent-filter>'
+          )
+          s, n = re.subn(r'(<activity\b(?:(?!</activity>).)*?MainActivity.*?)(</activity>)', lambda m: m.group(1) + filter + m.group(2), s, count=1, flags=re.S)
+          assert n == 1, 'MainActivity im Manifest nicht gefunden'
+          p.write_text(s)
+          PY
+          grep -c 'android.intent.action.VIEW' src-tauri/gen/android/app/src/main/AndroidManifest.xml
+
       - name: APK bauen
         run: npx tauri android build --apk --target aarch64 --ci
 
@@ -71,6 +100,8 @@ jobs:
           "${build_tools}/apksigner" sign --ks signier.jks --ks-pass "pass:${KEYSTORE_PASSWORT}" \
             --out ifc-viewer-android.apk ausgerichtet.apk
           "${build_tools}/apksigner" verify --print-certs ifc-viewer-android.apk
+          # Die Dateizuordnung muss im fertigen Manifest stehen.
+          "${build_tools}/aapt" dump xmltree ifc-viewer-android.apk --file AndroidManifest.xml | grep -q 'application/octet-stream'
           rm signier.jks
           ls -lh ifc-viewer-android.apk
 

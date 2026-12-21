@@ -168,10 +168,11 @@ dialog.werkplan::backdrop { background: rgb(10 14 20 / 45%); backdrop-filter: bl
 
 /* Schmale Fenster und Handys: Seitenleiste über der Ansicht. */
 @media (max-width: 48rem) {
-  body { grid-template: "kopf" auto "leiste" auto "ansicht" 1fr "status" auto / 1fr; }
+  /* Handy: Modell zuerst sehen, Liste und Maße darunter. */
+  body { grid-template: "kopf" auto "ansicht" auto "leiste" auto "status" auto / 1fr; }
   html, body { height: auto; min-height: 100%; }
-  #seitenleiste { border-right: 0; border-bottom: 1px solid var(--rand); max-height: 45vh; }
-  #ansicht { min-height: 70vh; }
+  #seitenleiste { border-right: 0; border-top: 1px solid var(--rand); max-height: none; }
+  #ansicht { min-height: 60vh; }
   #legende { gap: .25rem .75rem; padding: .4rem .6rem; }
   #legende small, .unterzeile, .trenner { display: none; }
 }

@@ -4,6 +4,7 @@ import { WEB_IFC_WASM_URL } from '../core/ifc-import/wasm-browser';
 import { bemasse } from '../core/bemassung';
 import { entsorgeMasslinien, masslinien } from './masslinien';
 import { Viewer3D } from './viewer';
+import { beiZugeordnetenDateien } from './tauri-dateien';
 import { zeigeWerkplan } from './werkplan-ansicht';
 
 function element<T extends HTMLElement>(id: string, art: new () => T): T {
@@ -131,3 +132,5 @@ window.addEventListener('drop', (e) => {
   const datei = e.dataTransfer?.files[0];
   if (datei) void oeffne(datei);
 });
+
+void beiZugeordnetenDateien(oeffne);

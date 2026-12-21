@@ -1,6 +1,18 @@
-:root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color-scheme: light dark; }
+:root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; color: #18181b; }
 html, body { margin: 0; height: 100%; }
-body { display: grid; grid-template-rows: auto 1fr; }
-.toolbar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #8884; }
+body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 260px 1fr; }
+.toolbar { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #d4d4d8; background: #fafafa; }
+#status { color: #52525b; }
+#seitenleiste { overflow: auto; border-right: 1px solid #d4d4d8; padding: 0 12px 12px; background: #fff; }
+#seitenleiste h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #71717a; margin: 14px 0 6px; }
+#liste { list-style: none; margin: 0; padding: 0; }
+#liste li { padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+#liste li:hover { background: #f4f4f5; }
+#liste li[aria-selected="true"] { background: #dcfce7; font-weight: 600; }
+#liste li small { color: #71717a; font-weight: 400; display: block; }
+#eigenschaften dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; }
+#eigenschaften dt { color: #71717a; }
+#eigenschaften dd { margin: 0; }
 #ansicht { position: relative; overflow: hidden; }
 #ansicht canvas { display: block; width: 100%; height: 100%; }
+body.ziehen #ansicht { outline: 3px dashed #3b82f6; outline-offset: -6px; }

@@ -4,14 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>IFC-Viewer Fertigteile</title>
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
     <header class="toolbar">
       <button id="oeffnen" type="button">IFC öffnen …</button>
       <input id="datei" type="file" accept=".ifc" hidden />
-      <span id="status">Keine Datei geladen</span>
+      <button id="alles" type="button" disabled>Ganzes Modell</button>
+      <button id="alle-bemassen" type="button" disabled>Ganzes Modell bemaßen</button>
+      <span id="status">Keine Datei geladen. IFC-Datei hier hineinziehen oder öffnen.</span>
     </header>
+    <aside id="seitenleiste">
+      <h2>Fertigteile</h2>
+      <ul id="liste"></ul>
+      <section id="eigenschaften" hidden>
+        <h2 id="e-name"></h2>
+        <dl id="e-werte"></dl>
+      </section>
+    </aside>
     <main id="ansicht"></main>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>

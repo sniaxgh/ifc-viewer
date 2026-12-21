@@ -1,0 +1,191 @@
+[
+  {
+    "datei": "wand-durchbruch-ifc4.ifc",
+    "schema": "IFC4",
+    "fertigteile": [
+      {
+        "name": "Fertigteil W1",
+        "aussenmass": [
+          4000,
+          200,
+          2800
+        ],
+        "durchbrueche": [
+          {
+            "name": "Fenster",
+            "min": [
+              1500,
+              0,
+              1000
+            ],
+            "max": [
+              2500,
+              200,
+              1800
+            ],
+            "durchgehend": true
+          }
+        ],
+        "einbauteile": [
+          {
+            "name": "Transportanker A1",
+            "mitte": [
+              800,
+              100,
+              2750
+            ]
+          },
+          {
+            "name": "Transportanker A2",
+            "mitte": [
+              3200,
+              100,
+              2750
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "datei": "wand-durchbruch-ifc2x3.ifc",
+    "schema": "IFC2X3",
+    "fertigteile": [
+      {
+        "name": "Fertigteil W1",
+        "aussenmass": [
+          4000,
+          200,
+          2800
+        ],
+        "durchbrueche": [
+          {
+            "name": "Fenster",
+            "min": [
+              1500,
+              0,
+              1000
+            ],
+            "max": [
+              2500,
+              200,
+              1800
+            ],
+            "durchgehend": true
+          }
+        ],
+        "einbauteile": [
+          {
+            "name": "Transportanker A1",
+            "mitte": [
+              800,
+              100,
+              2750
+            ]
+          },
+          {
+            "name": "Transportanker A2",
+            "mitte": [
+              3200,
+              100,
+              2750
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "datei": "wand-gedreht-ifc4.ifc",
+    "schema": "IFC4",
+    "fertigteile": [
+      {
+        "name": "Wand W1",
+        "aussenmass": [
+          4000,
+          200,
+          2800
+        ],
+        "durchbrueche": [
+          {
+            "name": "Fenster",
+            "min": [
+              1500,
+              0,
+              1000
+            ],
+            "max": [
+              2500,
+              200,
+              1800
+            ],
+            "durchgehend": true
+          }
+        ],
+        "einbauteile": []
+      }
+    ]
+  },
+  {
+    "datei": "decke-einbauteile-ifc4.ifc",
+    "schema": "IFC4",
+    "fertigteile": [
+      {
+        "name": "Fertigteil D1",
+        "aussenmass": [
+          6000,
+          2400,
+          200
+        ],
+        "durchbrueche": [
+          {
+            "name": "Schacht",
+            "min": [
+              1000,
+              900,
+              0
+            ],
+            "max": [
+              1400,
+              1500,
+              200
+            ],
+            "durchgehend": true
+          },
+          {
+            "name": "Aussparung",
+            "min": [
+              4500,
+              300,
+              100
+            ],
+            "max": [
+              4800,
+              600,
+              200
+            ],
+            "durchgehend": false
+          }
+        ],
+        "einbauteile": [
+          {
+            "name": "Elektrodose E1",
+            "mitte": [
+              2000,
+              600,
+              40
+            ]
+          },
+          {
+            "name": "Elektrodose E2",
+            "mitte": [
+              3000,
+              1800,
+              40
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

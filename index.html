@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IFC-Viewer Fertigteile</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <button id="oeffnen" type="button">IFC öffnen …</button>
+      <input id="datei" type="file" accept=".ifc" hidden />
+      <span id="status">Keine Datei geladen</span>
+    </header>
+    <main id="ansicht"></main>
+    <script type="module" src="/src/ui/main.ts"></script>
+  </body>
+</html>

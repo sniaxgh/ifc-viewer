@@ -1,0 +1,18 @@
+# Glossar (Ubiquitous Language)
+
+Diese Begriffe gelten identisch in UI, Code, Tests, Tickets und Gesprächen.
+Code-Bezeichner verwenden die deutschen Begriffe ohne Umlaute (`Fertigteil`, `Durchbruch`, `Einbauteil`, `aussenmass`).
+
+| Begriff | Code | Bedeutung | IFC-Abbildung (typisch, an echten Dateien zu prüfen) |
+| --- | --- | --- | --- |
+| Fertigteil | `Fertigteil` | Ein einzeln hergestelltes Betonbauteil (Wand, Decke, Stütze, Träger) | `IfcElementAssembly` oder eigenständiges `IfcWall`/`IfcSlab`/`IfcColumn`/`IfcBeam` |
+| Grundkörper | `grundkoerper` | Betonkörper des Fertigteils ohne Einbauteile, Durchbrüche bereits abgezogen | Hauptelement des Fertigteils |
+| Durchbruch | `Durchbruch` (`durchgehend: true`) | Durchgehende Öffnung im Grundkörper | `IfcOpeningElement` über `IfcRelVoidsElement` |
+| Aussparung | `Durchbruch` (`durchgehend: false`) | Nicht durchgehende Vertiefung | `IfcOpeningElement` (Recess) |
+| Einbauteil | `Einbauteil` | Im Beton eingebautes Teil (Anker, Hülse, Schiene, Dose) | `IfcDiscreteAccessory`, `IfcMechanicalFastener`, `IfcBuildingElementProxy` im Fertigteil |
+| Bauteil-Koordinatensystem | `BauteilKoordinatensystem` | Lokales System des Fertigteils: x = Länge, y = Breite, z = Höhe | aus `ObjectPlacement`, sonst aus Geometrie abgeleitet |
+| Bezugskante | `bezugskante` | Ecke, ab der Kettenmaße laufen. Standard: min-Ecke des Grundkörpers im Bauteil-Koordinatensystem | berechnet |
+| Außenmaß | `aussenmass` | L × B × H des Grundkörpers im Bauteil-Koordinatensystem | berechnet |
+| Kettenmaß | `Kettenmass` | Abstand zwischen zwei aufeinanderfolgenden Punkten einer Maßkette | berechnet |
+| Maßkette | `Masskette` | Folge von Kettenmaßen entlang einer Achse, beginnend an der Bezugskante | berechnet |
+| Werkplan | `Werkplan` | 2D-Blatt pro Fertigteil mit Ansichten und Maßketten, PDF-Export | erzeugt |

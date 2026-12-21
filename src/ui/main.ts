@@ -4,6 +4,7 @@ import { WEB_IFC_WASM_URL } from '../core/ifc-import/wasm-browser';
 import { bemasse } from '../core/bemassung';
 import { entsorgeMasslinien, masslinien } from './masslinien';
 import { Viewer3D } from './viewer';
+import { beiZugeordnetenDateien } from './tauri-dateien';
 import { zeigeWerkplan } from './werkplan-ansicht';
 
 function element<T extends HTMLElement>(id: string, art: new () => T): T {
@@ -18,6 +19,7 @@ const knopfOeffnen = element('oeffnen', HTMLButtonElement);
 const knopfAlles = element('alles', HTMLButtonElement);
 const knopfAllesBemassen = element('alle-bemassen', HTMLButtonElement);
 const knopfWerkplan = element('werkplan', HTMLButtonElement);
+const legende = element('legende', HTMLDivElement);
 let dateiname = '';
 const eingabe = element('datei', HTMLInputElement);
 const liste = element('liste', HTMLUListElement);
@@ -33,6 +35,7 @@ function zeigeMasse(teile: readonly Fertigteil[]): void {
   for (const kind of viewer.ueberlagerung.children) entsorgeMasslinien(kind);
   viewer.ueberlagerung.clear();
   for (const f of teile) viewer.ueberlagerung.add(masslinien(bemasse(f)));
+  legende.hidden = teile.length === 0;
   viewer.zeichnen();
 }
 
@@ -88,8 +91,8 @@ function zeigeAuswahl(f: Fertigteil | undefined): void {
     ['Außenmaß', `${b.aussenmass.laenge} × ${b.aussenmass.breite} × ${b.aussenmass.hoehe} mm`],
     ['IFC-Typ', f.grundkoerper.ifcTyp],
     ['Grundkörper', f.grundkoerper.name],
-    ['Durchbrüche', f.durchbrueche.map((d) => d.name).join(', ') || '–'],
-    ['Einbauteile', f.einbauteile.map((e) => e.name).join(', ') || '–'],
+    ['Durchbrüche', b.durchbrueche.map((d) => (d.kurz === d.name ? d.name : `${d.kurz} = ${d.name}`)).join(', ') || '–'],
+    ['Einbauteile', b.einbauteile.map((e) => (e.kurz === e.name ? e.name : `${e.kurz} = ${e.name}`)).join(', ') || '–'],
     ['IFC-ID', `#${f.id}`],
   ];
   eWerte.replaceChildren(...werte.flatMap(([k, v]) => {
@@ -131,3 +134,5 @@ window.addEventListener('drop', (e) => {
   const datei = e.dataTransfer?.files[0];
   if (datei) void oeffne(datei);
 });
+
+void beiZugeordnetenDateien(oeffne);

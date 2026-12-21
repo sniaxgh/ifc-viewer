@@ -25,6 +25,8 @@ export interface Aussenmass {
 export interface DurchbruchMass {
   readonly id: number;
   readonly name: string;
+  /** Kurzzeichen für Maßketten und Pläne, z. B. „Fenster“ oder „D1“. */
+  readonly kurz: string;
   /** Lage im Bauteil-Koordinatensystem, auf den Grundkörper begrenzt. */
   readonly min: Punkt;
   readonly max: Punkt;
@@ -36,15 +38,42 @@ export interface DurchbruchMass {
 export interface EinbauteilMass {
   readonly id: number;
   readonly name: string;
+  /** Kurzzeichen für Maßketten und Pläne, z. B. „A1“ oder „E3“. */
+  readonly kurz: string;
   /** Mittelpunkt im Bauteil-Koordinatensystem. */
   readonly mitte: Punkt;
 }
 
-/** Maßkette entlang einer Achse, beginnend an der Bezugskante (0) und endend am Außenmaß. */
+/**
+ * Wofür eine Maßkette steht. Jede Kette bezieht sich auf genau eine Art von Teilen,
+ * damit man beim Lesen nicht raten muss, welches Maß zu welchem Teil gehört.
+ */
+export type KettenArt = 'durchbrueche' | 'einbauteile' | 'gesamt';
+
+export const KETTEN_TITEL: Record<KettenArt, string> = {
+  durchbrueche: 'Durchbrüche',
+  einbauteile: 'Einbauteile',
+  gesamt: 'Gesamt',
+};
+
+/** Ein Punkt einer Maßkette; `bezug` nennt das Teil, dessen Lage er markiert (Kurzzeichen). */
+export interface Masspunkt {
+  readonly wert: number;
+  readonly bezug?: string;
+}
+
+/** Ein Abschnitt einer Maßkette; `bezug` nennt das Teil, dessen Größe er angibt. */
+export interface Kettenmass {
+  readonly wert: number;
+  readonly bezug?: string;
+}
+
+/** Maßkette entlang einer Achse, von der Bezugskante (0) bis zum Außenmaß. */
 export interface Masskette {
   readonly achse: Achse;
-  readonly punkte: readonly number[];
-  readonly kettenmasse: readonly number[];
+  readonly art: KettenArt;
+  readonly punkte: readonly Masspunkt[];
+  readonly kettenmasse: readonly Kettenmass[];
 }
 
 export interface Bemassung {
@@ -76,24 +105,28 @@ export function bemasse(f: Fertigteil): Bemassung {
     const max = rund([Math.min(b[0], aussen[0]), Math.min(b[1], aussen[1]), Math.min(b[2], aussen[2])]);
     const groesse: Punkt = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
     const durchgehend = [0, 1, 2].some((i) => Math.abs((groesse[i] ?? 0) - Math.round(aussen[i] ?? 0)) <= TOLERANZ_MM);
-    return { id: d.id, name: d.name, min, max, groesse, durchgehend };
-  });
+    return { id: d.id, name: d.name, kurz: '', min, max, groesse, durchgehend };
+  }).map((d, i) => ({ ...d, kurz: kurzzeichen(d.name, 'D', i) }));
 
   const einbauteile = f.einbauteile.map((e): EinbauteilMass => {
     const [a, b] = huelleLokal(e, lokal);
-    return { id: e.id, name: e.name, mitte: rund([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]) };
-  });
+    return { id: e.id, name: e.name, kurz: '', mitte: rund([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]) };
+  }).map((e, i) => ({ ...e, kurz: kurzzeichen(e.name, 'E', i) }));
 
   const achsen: readonly Achse[] = ['x', 'y', 'z'];
-  const massketten = achsen.map((achse, i): Masskette => {
+  const massketten = achsen.flatMap((achse, i): Masskette[] => {
     const ende = Math.round(aussen[i] ?? 0);
-    const werte = [
-      0, ende,
-      ...durchbrueche.flatMap((d) => [d.min[i] ?? 0, d.max[i] ?? 0]),
-      ...einbauteile.map((e) => e.mitte[i] ?? 0),
-    ];
-    const punkte = [...new Set(werte)].sort((a, b) => a - b);
-    return { achse, punkte, kettenmasse: punkte.slice(1).map((p, k) => p - (punkte[k] ?? 0)) };
+    const ketten: Masskette[] = [];
+    if (durchbrueche.length > 0) {
+      // Abschnitte zwischen min und max eines Durchbruchs tragen dessen Kurzzeichen.
+      const spannen = durchbrueche.map((d) => ({ von: d.min[i] ?? 0, bis: d.max[i] ?? 0, bezug: d.kurz }));
+      ketten.push(kette(achse, 'durchbrueche', ende, spannen.flatMap((sp) => [{ wert: sp.von }, { wert: sp.bis }]), spannen));
+    }
+    if (einbauteile.length > 0) {
+      ketten.push(kette(achse, 'einbauteile', ende, einbauteile.map((e) => ({ wert: e.mitte[i] ?? 0, bezug: e.kurz })), []));
+    }
+    ketten.push(kette(achse, 'gesamt', ende, [], []));
+    return ketten;
   });
 
   const ursprungWelt = drehe(gMin, winkel);
@@ -110,6 +143,38 @@ export function bemasse(f: Fertigteil): Bemassung {
     einbauteile,
     massketten,
   };
+}
+
+/** Baut eine Kette von 0 bis `ende`; gleiche Werte werden zusammengefasst, ihre Bezüge verbunden. */
+function kette(
+  achse: Achse, art: KettenArt, ende: number,
+  innen: readonly Masspunkt[], spannen: readonly { von: number; bis: number; bezug: string }[],
+): Masskette {
+  const nachWert = new Map<number, Set<string>>([[0, new Set()], [ende, new Set()]]);
+  for (const p of innen) {
+    const menge = nachWert.get(p.wert) ?? new Set<string>();
+    if (p.bezug !== undefined) menge.add(p.bezug);
+    nachWert.set(p.wert, menge);
+  }
+  const punkte: Masspunkt[] = [...nachWert.entries()].sort(([a], [b]) => a - b).map(([wert, bezuege]) =>
+    bezuege.size > 0 ? { wert, bezug: [...bezuege].join(', ') } : { wert });
+  const kettenmasse = punkte.slice(1).map((p, k): Kettenmass => {
+    const von = punkte[k]?.wert ?? 0;
+    const treffer = spannen.filter((sp) => sp.von === von && sp.bis === p.wert).map((sp) => sp.bezug);
+    return treffer.length > 0 ? { wert: p.wert - von, bezug: treffer.join(', ') } : { wert: p.wert - von };
+  });
+  return { achse, art, punkte, kettenmasse };
+}
+
+/**
+ * Kurzzeichen eines Teils: endet der Name auf ein Zeichen wie „A1“ oder „E12“, dieses;
+ * ist der Name kurz (bis 10 Zeichen), der Name; sonst Präfix + laufende Nummer.
+ */
+export function kurzzeichen(name: string, praefix: string, index: number): string {
+  const letztes = name.trim().split(/\s+/).at(-1) ?? '';
+  if (/^[A-Za-z]{1,3}\d{1,4}$/.test(letztes)) return letztes;
+  if (name.length > 0 && name.length <= 10) return name;
+  return `${praefix}${index + 1}`;
 }
 
 /**

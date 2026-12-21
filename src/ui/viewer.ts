@@ -1,17 +1,22 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { bemasse } from '../core/bemassung';
 import type { Element, Fertigteil, Modell } from '../core/model';
+
+/** Blickrichtungen der Ansichtsknöpfe, bezogen auf das Bauteil-Koordinatensystem. */
+export type Blickrichtung = 'iso' | 'vorne' | 'oben' | 'seite';
 
 /** Rolle eines Elements in der Anzeige; bestimmt die Farbe. */
 type Rolle = 'grundkoerper' | 'einbauteil' | 'durchbruch' | 'sonstige';
 
+/** Betongrau, Einbauteile in Signalorange, Durchbrüche blau wie ihre Maßketten. */
 const FARBEN: Record<Rolle, number> = {
-  grundkoerper: 0xb8bcc2,
-  einbauteil: 0xe08a1e,
+  grundkoerper: 0xc7c4bc,
+  einbauteil: 0xe8771e,
   durchbruch: 0x3b82f6,
-  sonstige: 0xdddddd,
+  sonstige: 0xe4e4e7,
 };
-const AUSWAHL_FARBE = 0x22c55e;
+const AUSWAHL_FARBE = 0x7fb8a4;
 
 interface Eintrag {
   readonly mesh: THREE.Mesh;
@@ -21,7 +26,8 @@ interface Eintrag {
 
 /** 3D-Ansicht: zeigt ein Modell, meldet angeklickte Fertigteile. */
 export class Viewer3D {
-  private readonly renderer = new THREE.WebGLRenderer({ antialias: true });
+  // Transparent: den Hintergrundverlauf liefert das CSS (Hell- und Dunkelmodus).
+  private readonly renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   private readonly szene = new THREE.Scene();
   private readonly kamera = new THREE.PerspectiveCamera(40, 1, 10, 1e7);
   private readonly steuerung: OrbitControls;
@@ -42,12 +48,17 @@ export class Viewer3D {
     leinwand.setAttribute('aria-describedby', 'ansicht-hilfe');
     this.beschreibe('3D-Ansicht, noch kein Modell geladen');
     container.appendChild(leinwand);
-    this.szene.background = new THREE.Color(0xf4f4f5);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.kamera.up.set(0, 0, 1);
     this.kamera.position.set(6000, -8000, 5000);
-    this.szene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 2.2));
-    const sonne = new THREE.DirectionalLight(0xffffff, 1.4);
+    // Studiolicht: weiches Himmelslicht, Hauptlicht schräg vorne, Gegenlicht für Kantenzeichnung.
+    this.szene.add(new THREE.HemisphereLight(0xffffff, 0x6b6660, 2.4));
+    const sonne = new THREE.DirectionalLight(0xffffff, 1.6);
     sonne.position.set(1, -2, 3);
+    const gegenlicht = new THREE.DirectionalLight(0xdfe8ff, 0.6);
+    gegenlicht.position.set(-2, 3, 1);
+    this.szene.add(gegenlicht);
     this.szene.add(sonne, this.modellGruppe, this.ueberlagerung);
 
     this.steuerung = new OrbitControls(this.kamera, this.renderer.domElement);
@@ -139,6 +150,14 @@ export class Viewer3D {
     this.zeichnen();
   }
 
+  private blick: Blickrichtung = 'iso';
+
+  /** Wechselt die Blickrichtung; bezieht sich auf das ausgewählte Fertigteil, sonst auf die Weltachsen. */
+  setzeBlick(blick: Blickrichtung): void {
+    this.blick = blick;
+    this.einpassen(this.ausgewaehlt);
+  }
+
   /** Kamera auf das ganze Modell oder ein Fertigteil ausrichten. */
   einpassen(f?: Fertigteil): void {
     const box = new THREE.Box3();
@@ -147,7 +166,7 @@ export class Viewer3D {
     const mitte = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() / 2;
     const abstand = radius / Math.sin(THREE.MathUtils.degToRad(this.kamera.fov / 2));
-    const richtung = new THREE.Vector3(0.55, -0.7, 0.45).normalize();
+    const richtung = this.richtung(f);
     this.kamera.position.copy(mitte).addScaledVector(richtung, abstand);
     this.kamera.near = Math.max(abstand / 1000, 1);
     this.kamera.far = abstand * 100;
@@ -155,6 +174,23 @@ export class Viewer3D {
     this.steuerung.target.copy(mitte);
     this.steuerung.update();
     this.zeichnen();
+  }
+
+  private richtung(f: Fertigteil | undefined): THREE.Vector3 {
+    let x = new THREE.Vector3(1, 0, 0), y = new THREE.Vector3(0, 1, 0);
+    if (f) {
+      const k = bemasse(f).koordinatensystem;
+      x = new THREE.Vector3(...k.x);
+      y = new THREE.Vector3(...k.y);
+    }
+    const z = new THREE.Vector3(0, 0, 1);
+    switch (this.blick) {
+      case 'vorne': return y.clone().negate();
+      // Leicht gekippt, damit „oben“ nicht mit der Hochachse der Kamera zusammenfällt.
+      case 'oben': return z.clone().addScaledVector(y, -0.001).normalize();
+      case 'seite': return x.clone().negate();
+      case 'iso': return x.multiplyScalar(0.55).addScaledVector(y, -0.7).addScaledVector(z, 0.45).normalize();
+    }
   }
 
   zeichnen(): void {
@@ -174,7 +210,8 @@ export class Viewer3D {
     const durchsichtig = rolle === 'durchbruch';
     const mat = new THREE.MeshStandardMaterial({
       color: FARBEN[rolle],
-      roughness: 0.85,
+      roughness: rolle === 'einbauteil' ? 0.45 : 0.9,
+      metalness: rolle === 'einbauteil' ? 0.3 : 0,
       transparent: durchsichtig,
       opacity: durchsichtig ? 0.25 : 1,
       depthWrite: !durchsichtig,
@@ -185,7 +222,7 @@ export class Viewer3D {
     mesh.name = el.name;
     this.modellGruppe.add(mesh);
     if (rolle === 'grundkoerper') {
-      const kanten = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: 0x52525b }));
+      const kanten = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: 0x3f3f46, transparent: true, opacity: 0.7 }));
       mesh.add(kanten);
     }
     this.eintraege.push({ mesh, rolle, fertigteil });

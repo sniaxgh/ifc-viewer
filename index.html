@@ -3,47 +3,65 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>IFC-Viewer Fertigteile</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
-  <body>
+  <body class="leer">
     <a class="sprunglink" href="#masse">Zu den Maßen springen</a>
     <header class="toolbar">
-      <h1 class="nur-screenreader">IFC-Viewer für Betonfertigteile</h1>
-      <div role="toolbar" aria-label="Aktionen" class="knoepfe">
-        <button id="oeffnen" type="button" aria-keyshortcuts="Control+O Meta+O">IFC öffnen …</button>
-        <input id="datei" type="file" accept=".ifc" hidden />
-        <button id="alles" type="button" disabled>Ganzes Modell zeigen</button>
-        <button id="alle-bemassen" type="button" disabled>Ganzes Modell bemaßen</button>
-        <button id="werkplan" type="button" disabled>Werkplan …</button>
+      <div class="marke">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="7" fill="currentColor"/><path d="M9 10h14v13H9z" fill="none" stroke="#fff" stroke-width="2"/><path d="M14 14h4v4h-4z" fill="#fff"/><path d="M9 26.5h14" stroke="#f59e0b" stroke-width="2"/></svg>
+        <h1>Fertigteil-Viewer <span class="unterzeile">IFC · Autobemaßung</span></h1>
       </div>
-      <p id="status" role="status" aria-live="polite">Keine Datei geladen. IFC-Datei hier hineinziehen oder öffnen.</p>
+      <div role="toolbar" aria-label="Aktionen" class="knoepfe">
+        <button id="oeffnen" type="button" class="primaer" data-icon="oeffnen" aria-keyshortcuts="Control+O Meta+O">IFC öffnen …</button>
+        <input id="datei" type="file" accept=".ifc" hidden />
+        <span class="trenner" aria-hidden="true"></span>
+        <button id="alles" type="button" data-icon="modell" disabled>Ganzes Modell</button>
+        <button id="alle-bemassen" type="button" data-icon="bemassen" disabled>Alles bemaßen</button>
+        <button id="werkplan" type="button" data-icon="werkplan" disabled>Werkplan …</button>
+      </div>
     </header>
     <nav id="seitenleiste" aria-labelledby="liste-titel">
-      <h2 id="liste-titel">Fertigteile</h2>
+      <h2 id="liste-titel">Fertigteile <span id="anzahl" class="zaehler"></span></h2>
       <ul id="liste"></ul>
-      <section id="eigenschaften" aria-labelledby="e-name" hidden>
+      <p id="liste-leer" class="hinweis">Noch keine Datei geöffnet.</p>
+      <section id="eigenschaften" class="karte" aria-labelledby="e-name" hidden>
         <h2 id="e-name"></h2>
         <dl id="e-werte"></dl>
       </section>
-      <section id="masse" aria-labelledby="masse-titel" tabindex="-1" hidden>
+      <section id="masse" class="karte" aria-labelledby="masse-titel" tabindex="-1" hidden>
         <h2 id="masse-titel">Maße</h2>
         <div id="masse-inhalt"></div>
       </section>
     </nav>
     <main id="ansicht" aria-labelledby="ansicht-titel">
       <h2 id="ansicht-titel" class="nur-screenreader">3D-Ansicht</h2>
-      <p id="ansicht-hilfe" class="tastenhilfe">
-        3D-Ansicht: Pfeiltasten drehen · Umschalt + Pfeiltasten verschieben · Plus/Minus zoomen · F einpassen
-      </p>
+      <div id="startbild">
+        <svg class="startbild-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 7.5 12 12l8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+        <p class="startbild-titel">IFC-Datei hierher ziehen</p>
+        <p class="startbild-text">oder mit <kbd>⌘</kbd>/<kbd>Strg</kbd> + <kbd>O</kbd> öffnen. IFC2x3 und IFC4 aus jeder Software.</p>
+        <button id="start-oeffnen" type="button" class="primaer" data-icon="oeffnen">Datei auswählen …</button>
+      </div>
+      <div class="blick" role="group" aria-label="Blickrichtung">
+        <button type="button" data-blick="iso" data-icon="iso" aria-pressed="true" title="3D-Ansicht"><span class="nur-screenreader">3D</span></button>
+        <button type="button" data-blick="vorne" data-icon="vorne" aria-pressed="false" title="Ansicht von vorne"><span class="nur-screenreader">Vorne</span></button>
+        <button type="button" data-blick="oben" data-icon="oben" aria-pressed="false" title="Draufsicht"><span class="nur-screenreader">Oben</span></button>
+        <button type="button" data-blick="seite" data-icon="seite" aria-pressed="false" title="Seitenansicht"><span class="nur-screenreader">Seite</span></button>
+      </div>
       <div id="legende" hidden>
-        <span class="l-durchbrueche"><span class="muster" aria-hidden="true"></span>Durchbrüche (blau, durchgezogen)</span>
-        <span class="l-einbauteile"><span class="muster" aria-hidden="true"></span>Einbauteile (orange, gestrichelt)</span>
-        <span class="l-gesamt"><span class="muster" aria-hidden="true"></span>Gesamtmaß (schwarz)</span>
-        <small>Kurzzeichen wie A1 an den Maßlinien = Teil in der Maßtabelle</small>
+        <span class="l-durchbrueche"><span class="muster" aria-hidden="true"></span>Durchbrüche</span>
+        <span class="l-einbauteile"><span class="muster" aria-hidden="true"></span>Einbauteile</span>
+        <span class="l-gesamt"><span class="muster" aria-hidden="true"></span>Gesamtmaß</span>
+        <small>Blau durchgezogen, orange gestrichelt, schwarz. Kürzel wie A1 = Teil in der Maßtabelle.</small>
       </div>
     </main>
+    <footer class="statusleiste">
+      <p id="status" role="status" aria-live="polite">Bereit.</p>
+      <p id="ansicht-hilfe" class="tastenhilfe">3D: Pfeiltasten drehen · Umschalt + Pfeile verschieben · +/− zoomen · F einpassen</p>
+    </footer>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>
 </html>

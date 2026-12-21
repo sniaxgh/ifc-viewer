@@ -60,6 +60,13 @@ try {
   const nachher = await seite.locator('#ansicht canvas').screenshot();
   erwarte(!vorher.equals(nachher), 'Pfeiltaste dreht die 3D-Ansicht');
 
+  await seite.locator('.blick button[data-blick="oben"]').focus();
+  await seite.keyboard.press('Enter');
+  erwarte(await seite.locator('.blick button[aria-pressed="true"]').getAttribute('data-blick') === 'oben', 'Blickrichtung „Oben“ per Tastatur, aria-pressed folgt');
+  // Mausklick: Bedienelemente über der 3D-Ansicht dürfen nicht vom Canvas verdeckt werden.
+  await seite.locator('.blick button[data-blick="iso"]').click({ timeout: 3000 });
+  erwarte(await seite.locator('.blick button[aria-pressed="true"]').getAttribute('data-blick') === 'iso', 'Blickrichtung per Mausklick erreichbar (nicht vom Canvas verdeckt)');
+
   await seite.locator('#werkplan').focus();
   await seite.keyboard.press('Enter');
   await seite.waitForSelector('dialog.werkplan[open]');
@@ -75,6 +82,18 @@ try {
   const kleinste = await seite.evaluate(() => Math.min(...[...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height)));
   erwarte(kleinste >= 44, `Knöpfe sind mindestens 44 px hoch (kleinster: ${Math.round(kleinste)} px)`);
   if (process.env.BELEGE) await seite.screenshot({ path: `${process.env.BELEGE}/a11y-handy.png` });
+
+  // Dunkelmodus: eigene Farben, gleiche Kontrastregeln.
+  await seite.emulateMedia({ colorScheme: 'dark' });
+  await seite.waitForTimeout(400); // Farbübergänge abwarten
+  await seite.setViewportSize({ width: 1280, height: 800 });
+  await pruefe('Dunkelmodus');
+  await seite.locator('#werkplan').click();
+  await seite.waitForSelector('dialog.werkplan[open]');
+  await pruefe('Dunkelmodus, Werkplan-Dialog');
+  await seite.keyboard.press('Escape');
+  await seite.goto('http://localhost:1421/');
+  await pruefe('Dunkelmodus, Start ohne Datei');
 } finally {
   await browser.close();
   await server.close();

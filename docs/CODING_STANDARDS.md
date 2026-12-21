@@ -15,5 +15,7 @@ Was hier steht, wird möglichst durch Werkzeuge erzwungen. Steht eine Regel nur 
    - Alles per Tastatur bedienbar, Fokus sichtbar; neue Bedienelemente sind echte `<button>`/`<input>`.
    - Information nie nur über Farbe (Maßketten: Farbe **und** Strichart **und** Beschriftung).
    - Alles, was die 3D-Ansicht oder der Werkplan zeigt, steht auch als Text im Dokument (Maßtabelle).
+   - Oberflächenfarben nur über die Tokens in `src/ui/style.css`; hell **und** dunkel werden von `test:a11y` geprüft. Die 3D-Zeichenfläche bleibt in beiden Modi hell (gleiche Maßfarben wie im Werkplan).
+   - Bedienelemente über der 3D-Ansicht brauchen `z-index`, sonst verdeckt sie das Canvas (Test: Mausklick auf Blickrichtung).
    - Größen in `rem`, Knöpfe mindestens 44 px hoch.
 7. **Fertig heißt**: `npm run check` und `npm run test:a11y` sind grün.

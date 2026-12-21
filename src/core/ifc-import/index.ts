@@ -8,8 +8,8 @@ import type { Durchbruch, Einbauteil, Element, Fertigteil, Matrix4, Modell, Netz
 import { huelle } from '../bemassung/huelle';
 
 export interface ImportOptionen {
-  /** Ordner der web-ifc-WASM-Dateien (im Browser nötig, in Node nicht). */
-  readonly wasmPfad?: string;
+  /** URL der web-ifc-WASM-Datei (im Browser nötig, in Node nicht). Siehe ./wasm-browser.ts. */
+  readonly wasmUrl?: string;
 }
 
 /** IFC-Klassen, die als Grundkörper eines Fertigteils in Frage kommen. */
@@ -26,8 +26,9 @@ let apiVersprechen: Promise<W.IfcAPI> | undefined;
 function api(optionen: ImportOptionen): Promise<W.IfcAPI> {
   apiVersprechen ??= (async () => {
     const a = new W.IfcAPI();
-    if (optionen.wasmPfad !== undefined) a.SetWasmPath(optionen.wasmPfad, true);
-    await a.Init();
+    const url = optionen.wasmUrl;
+    // Einzel-Thread: Multi-Thread-WASM bräuchte Cross-Origin-Isolation im Webview.
+    await a.Init(url === undefined ? undefined : (pfad) => (pfad.endsWith('.wasm') ? url : pfad), true);
     return a;
   })();
   return apiVersprechen;

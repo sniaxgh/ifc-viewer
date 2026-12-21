@@ -30,12 +30,12 @@ export default tseslint.config(
   // Modul-Grenzen (ADR-001): Bemaßung ist UI-frei und kennt weder web-ifc noch three.
   // Muss nach der allgemeinen Regel stehen, weil sie diese für core/bemassung ersetzt.
   {
-    files: ['src/core/bemassung/**/*.ts'],
+    files: ['src/core/bemassung/**/*.ts', 'src/core/werkplan/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
           { group: ['three', 'three/*', 'web-ifc', 'web-ifc/*', '@tauri-apps/*'], message: 'Bemaßung bleibt rein: keine Rendering-, IFC- oder Tauri-Abhängigkeit.' },
-          { group: ['**/ui/**', '**/ifc-import/**'], message: 'Bemaßung darf nur von core/model abhängen.' },
+          { group: ['**/ui/**', '**/ifc-import/**'], message: 'Bemaßung und Werkplan hängen nur von core/model und core/bemassung ab.' },
         ],
       }],
     },

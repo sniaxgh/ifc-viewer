@@ -4,6 +4,7 @@ import { WEB_IFC_WASM_URL } from '../core/ifc-import/wasm-browser';
 import { bemasse } from '../core/bemassung';
 import { entsorgeMasslinien, masslinien } from './masslinien';
 import { Viewer3D } from './viewer';
+import { zeigeWerkplan } from './werkplan-ansicht';
 
 function element<T extends HTMLElement>(id: string, art: new () => T): T {
   const el = document.getElementById(id);
@@ -16,6 +17,8 @@ const status = element('status', HTMLSpanElement);
 const knopfOeffnen = element('oeffnen', HTMLButtonElement);
 const knopfAlles = element('alles', HTMLButtonElement);
 const knopfAllesBemassen = element('alle-bemassen', HTMLButtonElement);
+const knopfWerkplan = element('werkplan', HTMLButtonElement);
+let dateiname = '';
 const eingabe = element('datei', HTMLInputElement);
 const liste = element('liste', HTMLUListElement);
 const eigenschaften = element('eigenschaften', HTMLElement);
@@ -35,6 +38,7 @@ function zeigeMasse(teile: readonly Fertigteil[]): void {
 
 async function oeffne(datei: File): Promise<void> {
   status.textContent = `Lade ${datei.name} …`;
+  dateiname = datei.name;
   const start = performance.now();
   try {
     modell = await ladeModell(new Uint8Array(await datei.arrayBuffer()), { wasmUrl: WEB_IFC_WASM_URL });
@@ -69,7 +73,11 @@ function zeigeListe(m: Modell): void {
   }));
 }
 
+let auswahl: Fertigteil | undefined;
+
 function zeigeAuswahl(f: Fertigteil | undefined): void {
+  auswahl = f;
+  knopfWerkplan.disabled = f === undefined;
   zeigeMasse(f ? [f] : []);
   for (const li of liste.querySelectorAll('li')) li.setAttribute('aria-selected', String(f !== undefined && li.dataset['id'] === String(f.id)));
   eigenschaften.hidden = f === undefined;
@@ -105,6 +113,10 @@ knopfAllesBemassen.addEventListener('click', () => {
   zeigeAuswahl(undefined);
   zeigeMasse(modell.fertigteile);
   viewer.einpassen();
+});
+knopfWerkplan.addEventListener('click', () => {
+  if (!auswahl || !modell) return;
+  zeigeWerkplan(auswahl, modell.fertigteile, { datei: dateiname, datum: new Date().toLocaleDateString('de-DE') });
 });
 eingabe.addEventListener('change', () => {
   const datei = eingabe.files?.[0];

@@ -1,6 +1,8 @@
 import type { Fertigteil, Modell } from '../core/model';
 import { ladeModell } from '../core/ifc-import';
 import { WEB_IFC_WASM_URL } from '../core/ifc-import/wasm-browser';
+import { bemasse } from '../core/bemassung';
+import { entsorgeMasslinien, masslinien } from './masslinien';
 import { Viewer3D } from './viewer';
 
 function element<T extends HTMLElement>(id: string, art: new () => T): T {
@@ -13,6 +15,7 @@ const ansicht = element('ansicht', HTMLElement);
 const status = element('status', HTMLSpanElement);
 const knopfOeffnen = element('oeffnen', HTMLButtonElement);
 const knopfAlles = element('alles', HTMLButtonElement);
+const knopfAllesBemassen = element('alle-bemassen', HTMLButtonElement);
 const eingabe = element('datei', HTMLInputElement);
 const liste = element('liste', HTMLUListElement);
 const eigenschaften = element('eigenschaften', HTMLElement);
@@ -21,6 +24,14 @@ const eWerte = element('e-werte', HTMLDListElement);
 
 let modell: Modell | undefined;
 const viewer = new Viewer3D(ansicht, (f) => { zeigeAuswahl(f); });
+
+/** Zeigt die Maße der übergebenen Fertigteile im 3D-Viewer (leere Liste = keine Maße). */
+function zeigeMasse(teile: readonly Fertigteil[]): void {
+  for (const kind of viewer.ueberlagerung.children) entsorgeMasslinien(kind);
+  viewer.ueberlagerung.clear();
+  for (const f of teile) viewer.ueberlagerung.add(masslinien(bemasse(f)));
+  viewer.zeichnen();
+}
 
 async function oeffne(datei: File): Promise<void> {
   status.textContent = `Lade ${datei.name} …`;
@@ -37,6 +48,8 @@ async function oeffne(datei: File): Promise<void> {
   zeigeListe(modell);
   zeigeAuswahl(undefined);
   knopfAlles.disabled = false;
+  knopfAllesBemassen.disabled = false;
+  zeigeMasse([]);
 }
 
 function zeigeListe(m: Modell): void {
@@ -57,11 +70,14 @@ function zeigeListe(m: Modell): void {
 }
 
 function zeigeAuswahl(f: Fertigteil | undefined): void {
+  zeigeMasse(f ? [f] : []);
   for (const li of liste.querySelectorAll('li')) li.setAttribute('aria-selected', String(f !== undefined && li.dataset['id'] === String(f.id)));
   eigenschaften.hidden = f === undefined;
   if (!f) return;
   eName.textContent = f.name;
+  const b = bemasse(f);
   const werte: [string, string][] = [
+    ['Außenmaß', `${b.aussenmass.laenge} × ${b.aussenmass.breite} × ${b.aussenmass.hoehe} mm`],
     ['IFC-Typ', f.grundkoerper.ifcTyp],
     ['Grundkörper', f.grundkoerper.name],
     ['Durchbrüche', f.durchbrueche.map((d) => d.name).join(', ') || '–'],
@@ -82,6 +98,13 @@ knopfAlles.addEventListener('click', () => {
   viewer.waehleAus(undefined);
   viewer.einpassen();
   zeigeAuswahl(undefined);
+});
+knopfAllesBemassen.addEventListener('click', () => {
+  if (!modell) return;
+  viewer.waehleAus(undefined);
+  zeigeAuswahl(undefined);
+  zeigeMasse(modell.fertigteile);
+  viewer.einpassen();
 });
 eingabe.addEventListener('change', () => {
   const datei = eingabe.files?.[0];

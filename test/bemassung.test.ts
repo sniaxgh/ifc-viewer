@@ -112,13 +112,20 @@ describe('Bemaßung gegen Sollmaße', () => {
     const b = bemasse(f);
     const e2 = b.einbauteile.find((e) => e.kurz === 'E2');
     if (!e2) throw new Error('E2 fehlt');
-    const nur = waehleMasse(b, { gruppen: STANDARD_AUSWAHL.gruppen, teilId: e2.id });
+    const nur = waehleMasse(b, { gruppen: STANDARD_AUSWAHL.gruppen, teilIds: new Set([e2.id]) });
     expect(nur.durchbrueche).toEqual([]);
     expect(nur.einbauteile.map((e) => e.kurz)).toEqual(['E2']);
     expect(nur.aussenmass).toEqual(b.aussenmass);
     const x = nur.massketten.filter((k) => k.achse === 'x');
     expect(x.map((k) => k.art)).toEqual(['einbauteile', 'gesamt']);
     expect(x[0]?.punkte).toEqual([{ wert: 0 }, { wert: 3000, bezug: 'E2' }, { wert: 6000 }]);
+    // Mehrere Teile: auch aus verschiedenen Gruppen, alle anderen nicht.
+    const schacht = b.durchbrueche.find((d) => d.name === 'Schacht');
+    if (!schacht) throw new Error('Schacht fehlt');
+    const zwei = waehleMasse(b, { gruppen: new Set(), teilIds: new Set([e2.id, schacht.id]) });
+    expect(zwei.einbauteile.map((e) => e.kurz)).toEqual(['E2']);
+    expect(zwei.durchbrueche.map((d) => d.name)).toEqual(['Schacht']);
+    expect(zwei.massketten.filter((k) => k.achse === 'x').map((k) => k.art)).toEqual(['durchbrueche', 'einbauteile', 'gesamt']);
     // Ohne Gruppen bleibt nur das Gesamtmaß.
     const leer = waehleMasse(b, { gruppen: new Set() });
     expect(leer.massketten.map((k) => k.art)).toEqual(['gesamt', 'gesamt', 'gesamt']);

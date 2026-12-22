@@ -163,12 +163,12 @@ export class Viewer3D {
 
   private einzeln: Fertigteil | undefined;
 
-  /** Hebt ein Teil (Einbauteil oder Durchbruch) farbig hervor; undefined nimmt die Hervorhebung zurück. */
-  hebeHervor(elementId: number | undefined): void {
+  /** Hebt Teile (Einbauteile, Durchbrüche) farbig hervor; leere Menge nimmt die Hervorhebung zurück. */
+  hebeHervor(elementIds: ReadonlySet<number>): void {
     for (const e of this.eintraege) {
       if (e.rolle === 'grundkoerper' || e.rolle === 'sonstige') continue;
       const mat = e.mesh.material as THREE.MeshStandardMaterial;
-      const an = e.elementId === elementId;
+      const an = elementIds.has(e.elementId);
       mat.emissive.setHex(an ? 0xffc400 : 0x000000);
       mat.emissiveIntensity = an ? 0.8 : 0;
       if (e.rolle === 'durchbruch') mat.opacity = an ? 0.55 : 0.25;

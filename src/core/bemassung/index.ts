@@ -72,12 +72,12 @@ export function istBewehrung(ifcTyp: string): boolean {
 }
 
 /**
- * Welche Maße gezeigt werden. Mit `teilId` wird nur dieses eine Teil bemaßt (Klick auf ein Teil),
+ * Welche Maße gezeigt werden. Mit `teilIds` werden nur diese Teile bemaßt (Teile anklicken),
  * sonst alle Teile der gewählten Gruppen. Außenmaße stehen immer da.
  */
 export interface MassAuswahl {
   readonly gruppen: ReadonlySet<TeilGruppe>;
-  readonly teilId?: number;
+  readonly teilIds?: ReadonlySet<number>;
 }
 
 /** Standard: Bewehrung aus, weil Stäbe sonst die Maße der Einbauteile überdecken. */
@@ -172,7 +172,7 @@ export function bemasse(f: Fertigteil): Bemassung {
  */
 export function waehleMasse(b: Bemassung, auswahl: MassAuswahl): Bemassung {
   const zeigen = (id: number, gruppe: TeilGruppe): boolean =>
-    auswahl.teilId !== undefined ? id === auswahl.teilId : auswahl.gruppen.has(gruppe);
+    auswahl.teilIds !== undefined && auswahl.teilIds.size > 0 ? auswahl.teilIds.has(id) : auswahl.gruppen.has(gruppe);
   const durchbrueche = b.durchbrueche.filter((d) => zeigen(d.id, 'durchbrueche'));
   const einbauteile = b.einbauteile.filter((e) => zeigen(e.id, e.gruppe));
   return { ...b, durchbrueche, einbauteile, massketten: ketten(b.aussenmass, durchbrueche, einbauteile) };

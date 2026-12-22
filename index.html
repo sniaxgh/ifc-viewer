@@ -57,15 +57,23 @@
         <button id="einzel-zurueck" type="button" data-icon="modell">Alle Teile zeigen</button>
       </div>
       <div id="legende" hidden>
-        <span class="l-durchbrueche"><span class="muster" aria-hidden="true"></span>Durchbrüche</span>
-        <span class="l-einbauteile"><span class="muster" aria-hidden="true"></span>Einbauteile</span>
-        <span class="l-gesamt"><span class="muster" aria-hidden="true"></span>Gesamtmaß</span>
-        <small>Blau durchgezogen, orange gestrichelt, schwarz. Kürzel wie A1 = Teil in der Maßtabelle.</small>
+        <div class="legende-zeile" role="group" aria-labelledby="legende-titel">
+          <span id="legende-titel" class="legende-titel">Maße für</span>
+          <button type="button" class="l-durchbrueche" data-gruppe="durchbrueche" aria-pressed="true"><span class="muster" aria-hidden="true"></span>Durchbrüche <span class="anz"></span></button>
+          <button type="button" class="l-einbauteile" data-gruppe="einbauteile" aria-pressed="true"><span class="muster" aria-hidden="true"></span>Einbauteile <span class="anz"></span></button>
+          <button type="button" class="l-bewehrung" data-gruppe="bewehrung" aria-pressed="false"><span class="muster" aria-hidden="true"></span>Bewehrung <span class="anz"></span></button>
+          <span class="l-gesamt"><span class="muster" aria-hidden="true"></span>Gesamtmaß</span>
+        </div>
+        <div id="nur-teil" class="legende-zeile" hidden>
+          <p>Bemaßt: <b id="nur-teil-name"></b></p>
+          <button type="button" id="nur-teil-weg">Alle Maße zeigen</button>
+        </div>
+        <small>Teile im Modell oder Kürzel in der Maßtabelle antippen: nur die gewählten werden bemaßt. Nochmal antippen nimmt sie weg.</small>
       </div>
     </main>
     <footer class="statusleiste">
       <p id="status" role="status" aria-live="polite">Bereit.</p>
-      <p id="ansicht-hilfe" class="tastenhilfe">3D: Pfeiltasten drehen · Umschalt + Pfeile verschieben · +/− zoomen · F einpassen · Esc beendet die Einzelansicht</p>
+      <p id="ansicht-hilfe" class="tastenhilfe">3D: Pfeiltasten drehen · Umschalt + Pfeile verschieben · +/− zoomen · F einpassen · Esc zurück</p>
     </footer>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>

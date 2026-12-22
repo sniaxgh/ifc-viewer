@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import { type Achse, type Bemassung, type KettenArt } from '../core/bemassung';
+import { planMass } from '../core/bemassung/format';
 
-/** Farben wie im 3D-Modell: Durchbrüche blau, Einbauteile orange, Gesamtmaß dunkelgrau. */
-export const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#b13a0a', gesamt: '#27272a' };
+/** Farben wie im Werkplan: Durchbrüche blau, Einbauteile orange, Bewehrung grün, Gesamtmaß dunkelgrau. */
+export const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#b13a0a', bewehrung: '#15803d', gesamt: '#27272a' };
 type P = readonly [number, number, number];
+
+/** Wer bei Überdeckung sichtbar bleibt (siehe entwirren.ts): Gesamtmaß vor Teilmaß vor Kürzel. */
+const PRIORITAET = { titel: 4, gesamt: 3, teilmass: 2, kuerzel: 1 } as const;
 
 /**
  * Erzeugt Maßlinien und Maßzahlen für eine Bemaßung als three.js-Gruppe.
@@ -27,19 +31,24 @@ export function masslinien(b: Bemassung): THREE.Group {
     z: { punkt: (t, r) => [-abstand * r, 0, t], aussen: [-1, 0, 0] },
   };
 
-  const linien: Record<KettenArt, number[]> = { durchbrueche: [], einbauteile: [], gesamt: [] };
+  const linien: Record<KettenArt, number[]> = { durchbrueche: [], einbauteile: [], bewehrung: [], gesamt: [] };
   const ringNr: Record<Achse, number> = { x: 0, y: 0, z: 0 };
 
   for (const kette of b.massketten) {
     const { punkt, aussen } = lage[kette.achse];
     // Ringe weiter auseinander, damit Kurzzeichen und Maßzahlen benachbarter Ketten sich nicht überdecken.
-    const ring = 1.4 * ++ringNr[kette.achse];
+    const ring = 1 + 1.15 * ringNr[kette.achse]++;
     const farbe = FARBEN[kette.art];
     const strecke = (a: THREE.Vector3, c: THREE.Vector3): void => { linien[kette.art].push(a.x, a.y, a.z, c.x, c.y, c.z); };
     const raus = (p: P, faktor: number): P => [p[0] + aussen[0] * abstand * faktor, p[1] + aussen[1] * abstand * faktor, p[2] + aussen[2] * abstand * faktor];
     const werte = kette.punkte.map((p) => p.wert);
     const erster = werte[0] ?? 0, letzter = werte.at(-1) ?? 0;
     strecke(welt(punkt(erster, ring)), welt(punkt(letzter, ring)));
+    // Name der Kette hinter dem Ende der Maßlinie, wie auf Fertigteilplänen („Transportanker“, „Gesamt“).
+    const titel = beschriftung(kette.titel, abstand * 0.36, farbe);
+    titel.userData['prioritaet'] = PRIORITAET.titel;
+    titel.position.copy(welt(punkt(letzter + abstand * 0.3 + titel.scale.x / 2, ring)));
+    gruppe.add(titel);
 
     for (const mp of kette.punkte) {
       const p = punkt(mp.wert, ring), q = punkt(mp.wert, 0);
@@ -48,16 +57,23 @@ export function masslinien(b: Bemassung): THREE.Group {
       strecke(welt([p[0] - s, p[1] - s, p[2] - s]), welt([p[0] + s, p[1] + s, p[2] + s]));
       if (mp.bezug !== undefined) {
         // Kurzzeichen des Teils innen an der Hilfslinie, zwischen Bauteil und Maßlinie.
-        const marke = beschriftung(mp.bezug, abstand * 0.36, farbe, true);
+        const marke = beschriftung(mp.bezug, abstand * 0.4, farbe, true);
+        marke.userData['prioritaet'] = PRIORITAET.kuerzel;
         marke.position.copy(welt(raus(p, -0.45)));
         gruppe.add(marke);
       }
     }
+    let versetzt = false;
     for (const [i, km] of kette.kettenmasse.entries()) {
       const a = werte[i] ?? 0, c = werte[i + 1] ?? 0;
       const m = punkt((a + c) / 2, ring);
-      const text = beschriftung(km.bezug === undefined ? String(km.wert) : `${km.wert} ${km.bezug}`, abstand * 0.45, farbe);
-      text.position.copy(welt(raus(m, 0.35)));
+      // Nur die Zahl: welches Teil gemeint ist, sagen Kettenname und Kürzel.
+      const text = beschriftung(planMass(km.wert), abstand * 0.55, farbe);
+      text.userData['prioritaet'] = kette.art === 'gesamt' ? PRIORITAET.gesamt : PRIORITAET.teilmass;
+      // Passt die Zahl nicht zwischen die Striche, abwechselnd weiter nach außen rücken (wie im Werkplan).
+      const eng = text.scale.x > Math.abs(c - a) * 0.9;
+      text.position.copy(welt(raus(m, eng && versetzt ? 0.8 : 0.35)));
+      versetzt = eng ? !versetzt : false;
       gruppe.add(text);
     }
   }
@@ -65,9 +81,11 @@ export function masslinien(b: Bemassung): THREE.Group {
   for (const art of Object.keys(linien) as KettenArt[]) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(linien[art], 3));
-    // Einbauteile zusätzlich gestrichelt, damit die Ketten nicht nur über die Farbe unterscheidbar sind.
-    const material = art === 'einbauteile'
-      ? new THREE.LineDashedMaterial({ color: FARBEN[art], depthTest: false, dashSize: abstand * 0.25, gapSize: abstand * 0.12 })
+    // Einbauteile gestrichelt, Bewehrung gepunktet: Ketten nicht nur über die Farbe unterscheidbar.
+    const strich = art === 'einbauteile' ? { dashSize: abstand * 0.25, gapSize: abstand * 0.12 }
+      : art === 'bewehrung' ? { dashSize: abstand * 0.06, gapSize: abstand * 0.08 } : undefined;
+    const material = strich
+      ? new THREE.LineDashedMaterial({ color: FARBEN[art], depthTest: false, ...strich })
       : new THREE.LineBasicMaterial({ color: FARBEN[art], depthTest: false });
     const segmente = new THREE.LineSegments(geo, material);
     segmente.computeLineDistances();

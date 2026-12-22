@@ -186,10 +186,13 @@ def mehrere(filename: str):
     w1 = box(f, body, "IfcWall", "Wand W1", 4000, 200, 2800, p1)
     opening(f, body, w1, "Fenster", 1000, 200, 800, (1500, 0, 1000), p1)
     a1 = accessory(f, body, schema, "Transportanker A1", 50, 50, 100, (775, 75, 2700), p1)
-    baugruppe("Fertigteil W1", [w1, a1], p1)
+    # Bewehrung: drei senkrechte Stäbe d 10, Namen wiederholen sich wie in echten Dateien.
+    staebe = [box(f, body, "IfcReinforcingBar", "d 10", 10, 10, 2600, p1 @ matrix(x - 5, 95, 100)) for x in (300, 1000, 3700)]
+    baugruppe("Fertigteil W1", [w1, a1, *staebe], p1)
     soll.append({"name": "Fertigteil W1", "aussenmass": [4000, 200, 2800],
                  "durchbrueche": [{"name": "Fenster", "min": [1500, 0, 1000], "max": [2500, 200, 1800], "durchgehend": True}],
-                 "einbauteile": [{"name": "Transportanker A1", "mitte": [800, 100, 2750]}]})
+                 "einbauteile": [{"name": "Transportanker A1", "mitte": [800, 100, 2750]}]
+                 + [{"name": "d 10", "mitte": [x, 100, 1400]} for x in (300, 1000, 3700)]})
 
     p2 = matrix(0, 3000, 0)
     w2 = box(f, body, "IfcWall", "Wand W2", 5000, 250, 2800, p2)

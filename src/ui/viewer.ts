@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { bemasse } from '../core/bemassung';
+import { sichtbareEtiketten } from './entwirren';
 import type { Element, Fertigteil, Modell } from '../core/model';
 
 /** Blickrichtungen der Ansichtsknöpfe, bezogen auf das Bauteil-Koordinatensystem. */
@@ -19,6 +20,7 @@ const FARBEN: Record<Rolle, number> = {
 const AUSWAHL_FARBE = 0x7fb8a4;
 
 interface Eintrag {
+  readonly elementId: number;
   readonly mesh: THREE.Mesh;
   readonly rolle: Rolle;
   readonly fertigteil: Fertigteil | undefined;
@@ -38,7 +40,15 @@ export class Viewer3D {
   private ausgewaehlt: Fertigteil | undefined;
   private zeichnenAngefordert = false;
 
-  constructor(private readonly container: HTMLElement, private readonly beiAuswahl: (f: Fertigteil | undefined) => void) {
+  /**
+   * @param beiTeilKlick Klick auf ein Teil des gewählten Fertigteils (Einbauteil, Durchbruch; undefined = Grundkörper).
+   *   Gibt true zurück, wenn der Klick damit erledigt ist.
+   */
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly beiAuswahl: (f: Fertigteil | undefined) => void,
+    private readonly beiTeilKlick: (elementId: number | undefined) => boolean = () => false,
+  ) {
     this.renderer.setPixelRatio(window.devicePixelRatio);
     const leinwand = this.renderer.domElement;
     // Fokussierbar und benannt, damit Tastatur- und Screenreader-Nutzer die Ansicht erreichen.
@@ -153,6 +163,19 @@ export class Viewer3D {
 
   private einzeln: Fertigteil | undefined;
 
+  /** Hebt Teile (Einbauteile, Durchbrüche) farbig hervor; leere Menge nimmt die Hervorhebung zurück. */
+  hebeHervor(elementIds: ReadonlySet<number>): void {
+    for (const e of this.eintraege) {
+      if (e.rolle === 'grundkoerper' || e.rolle === 'sonstige') continue;
+      const mat = e.mesh.material as THREE.MeshStandardMaterial;
+      const an = elementIds.has(e.elementId);
+      mat.emissive.setHex(an ? 0xffc400 : 0x000000);
+      mat.emissiveIntensity = an ? 0.8 : 0;
+      if (e.rolle === 'durchbruch') mat.opacity = an ? 0.55 : 0.25;
+    }
+    this.zeichnen();
+  }
+
   /**
    * Einzelansicht: zeigt nur dieses Fertigteil (mit Durchbrüchen und Einbauteilen) und blendet alles andere aus.
    * undefined zeigt wieder das ganze Modell.
@@ -176,10 +199,15 @@ export class Viewer3D {
     const box = new THREE.Box3();
     for (const e of this.eintraege) if (e.mesh.visible && (!f || e.fertigteil === f)) box.expandByObject(e.mesh);
     if (box.isEmpty()) return;
+    // Maßketten samt Namen gehören mit ins Bild.
+    for (const kind of this.ueberlagerung.children) for (const o of kind.children) if (!(o instanceof THREE.Sprite)) box.expandByObject(o);
     const mitte = box.getCenter(new THREE.Vector3());
-    const radius = box.getSize(new THREE.Vector3()).length() / 2;
-    const abstand = radius / Math.sin(THREE.MathUtils.degToRad(this.kamera.fov / 2));
     const richtung = this.richtung(f);
+    const abstand = this.passenderAbstand(box, mitte, richtung);
+    // Unten liegt die Legende: Bild etwas nach oben schieben.
+    const vorne = richtung.clone().negate();
+    const oben = new THREE.Vector3().crossVectors(new THREE.Vector3().crossVectors(vorne, this.kamera.up).normalize(), vorne).normalize();
+    mitte.addScaledVector(oben, -abstand * Math.tan(THREE.MathUtils.degToRad(this.kamera.fov / 2)) * 0.1);
     this.kamera.position.copy(mitte).addScaledVector(richtung, abstand);
     this.kamera.near = Math.max(abstand / 1000, 1);
     this.kamera.far = abstand * 100;
@@ -187,6 +215,25 @@ export class Viewer3D {
     this.steuerung.target.copy(mitte);
     this.steuerung.update();
     this.zeichnen();
+  }
+
+  /**
+   * Kleinster Kameraabstand, bei dem alle Ecken der Box ins Bild passen (enger als eine Hüllkugel,
+   * damit flache Teile wie Decken nicht winzig erscheinen). Etwas Rand für Legende und Knöpfe.
+   */
+  private passenderAbstand(box: THREE.Box3, mitte: THREE.Vector3, richtung: THREE.Vector3): number {
+    const vorne = richtung.clone().negate();
+    const rechts = new THREE.Vector3().crossVectors(vorne, this.kamera.up).normalize();
+    const oben = new THREE.Vector3().crossVectors(rechts, vorne).normalize();
+    const tanV = Math.tan(THREE.MathUtils.degToRad(this.kamera.fov / 2)) * 0.82;
+    const tanH = tanV * this.kamera.aspect * (0.9 / 0.82);
+    let abstand = 1;
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const v = new THREE.Vector3(x, y, z).sub(mitte);
+      const tiefe = v.dot(richtung);
+      abstand = Math.max(abstand, tiefe + Math.abs(v.dot(rechts)) / tanH, tiefe + Math.abs(v.dot(oben)) / tanV);
+    }
+    return abstand;
   }
 
   private richtung(f: Fertigteil | undefined): THREE.Vector3 {
@@ -211,8 +258,33 @@ export class Viewer3D {
     this.zeichnenAngefordert = true;
     requestAnimationFrame(() => {
       this.zeichnenAngefordert = false;
+      this.entwirren();
       this.renderer.render(this.szene, this.kamera);
     });
+  }
+
+  /** Blendet Maßbeschriftungen aus, die von wichtigeren verdeckt würden; nach jeder Kamerabewegung neu. */
+  private entwirren(): void {
+    const sprites: THREE.Sprite[] = [];
+    this.ueberlagerung.traverse((o) => { if (o instanceof THREE.Sprite) sprites.push(o as THREE.Sprite); });
+    if (sprites.length === 0) return;
+    this.kamera.updateMatrixWorld();
+    const { clientWidth: b, clientHeight: h } = this.container;
+    const proPixel = 2 * Math.tan(THREE.MathUtils.degToRad(this.kamera.fov / 2)) / Math.max(h, 1);
+    const p = new THREE.Vector3();
+    const etiketten = sprites.map((s) => {
+      s.getWorldPosition(p);
+      const tiefe = p.distanceTo(this.kamera.position);
+      p.project(this.kamera);
+      const massstab = 1 / (tiefe * proPixel);
+      const prioritaet: unknown = s.userData['prioritaet'];
+      return {
+        x: (p.x + 1) / 2 * b, y: (1 - p.y) / 2 * h,
+        breite: s.scale.x * massstab, hoehe: s.scale.y * massstab,
+        prioritaet: typeof prioritaet === 'number' ? prioritaet : 0,
+      };
+    });
+    sichtbareEtiketten(etiketten).forEach((sichtbar, i) => { const s = sprites[i]; if (s) s.visible = sichtbar; });
   }
 
   private fuegeHinzu(el: Element, rolle: Rolle, fertigteil: Fertigteil | undefined): void {
@@ -238,7 +310,7 @@ export class Viewer3D {
       const kanten = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: 0x3f3f46, transparent: true, opacity: 0.7 }));
       mesh.add(kanten);
     }
-    this.eintraege.push({ mesh, rolle, fertigteil });
+    this.eintraege.push({ elementId: el.id, mesh, rolle, fertigteil });
   }
 
   private klickAuswahl(): void {
@@ -254,10 +326,18 @@ export class Viewer3D {
       const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       strahl.setFromCamera(ndc, this.kamera);
       // Ausgeblendete Teile (Einzelansicht) sind nicht anklickbar.
-      const sichtbar = this.eintraege.filter((x) => x.rolle !== 'durchbruch' && x.mesh.visible).map((x) => x.mesh);
-      const treffer = strahl.intersectObjects(sichtbar, false)[0];
-      const eintrag = this.eintraege.find((x) => x.mesh === treffer?.object);
+      // Durchbrüche nur am gewählten Fertigteil, sonst würden sie Klicks auf andere Teile abfangen.
+      const sichtbar = this.eintraege.filter((x) => x.mesh.visible && (x.rolle !== 'durchbruch' || x.fertigteil === this.ausgewaehlt)).map((x) => x.mesh);
+      const alle = strahl.intersectObjects(sichtbar, false).flatMap((t) => this.eintraege.filter((x) => x.mesh === t.object));
+      // Der gewählte Grundkörper ist durchscheinend: einbetonierte Teile dahinter gehen vor,
+      // aber nur bis zum ersten undurchsichtigen Hindernis (z. B. ein anderes Fertigteil davor).
+      const durchsichtig = (x: Eintrag): boolean => x.rolle === 'durchbruch' || (x.rolle === 'grundkoerper' && x.fertigteil === this.ausgewaehlt);
+      const hindernis = alle.findIndex((x) => !durchsichtig(x) && x.fertigteil !== this.ausgewaehlt);
+      const erreichbar = hindernis < 0 ? alle : alle.slice(0, hindernis);
+      const eintrag = erreichbar.find((x) => x.fertigteil === this.ausgewaehlt && x.rolle !== 'grundkoerper') ?? alle[0];
       // In der Einzelansicht bleibt das gezeigte Teil gewählt, auch bei Klick ins Leere.
+      if (eintrag && this.ausgewaehlt && eintrag.fertigteil === this.ausgewaehlt
+        && this.beiTeilKlick(eintrag.rolle === 'grundkoerper' ? undefined : eintrag.elementId)) return;
       const f = eintrag?.fertigteil ?? this.einzeln;
       if (this.einzeln && f === this.ausgewaehlt) return;
       this.waehleAus(f === this.ausgewaehlt ? undefined : f);

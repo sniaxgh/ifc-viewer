@@ -107,6 +107,31 @@ try {
   await seite.keyboard.press('Escape');
   erwarte(await seite.locator('#einzelhinweis').isHidden(), 'Escape beendet die Einzelansicht');
 
+  // Maßauswahl: Gruppen an/aus, ein einzelnes Teil allein bemaßen.
+  await seite.locator('#liste button').nth(0).click();
+  const bewehrung = seite.locator('#legende button[data-gruppe="bewehrung"]');
+  erwarte(await bewehrung.isVisible() && await bewehrung.getAttribute('aria-pressed') === 'false', 'Bewehrung ist erkannt und standardmäßig nicht bemaßt');
+  await bewehrung.focus();
+  await seite.keyboard.press('Enter');
+  erwarte(await bewehrung.getAttribute('aria-pressed') === 'true', 'Bewehrung per Tastatur einschalten, aria-pressed folgt');
+  erwarte((await seite.textContent('#ketten-text'))?.includes('Bewehrung') === true, 'Maßketten-Text folgt der Auswahl');
+  await seite.locator('#masse button.kuerzel', { hasText: 'A1' }).click();
+  erwarte(await seite.locator('#nur-teil').isVisible() && (await seite.textContent('#nur-teil-name'))?.includes('A1') === true, 'Kürzel „A1“ bemaßt nur dieses Teil');
+  erwarte(!(await seite.textContent('#ketten-text'))?.includes('Bewehrung'), 'Dann stehen nur Maße von A1 im Text');
+  await pruefe('Nur ein Teil bemaßt');
+  // Mehrere Teile: ein weiteres Kürzel antippen fügt es hinzu, nochmal antippen nimmt es weg.
+  await seite.locator('#masse button.kuerzel', { hasText: 'B2' }).click();
+  erwarte((await seite.textContent('#nur-teil-name')) === 'A1, B2', 'Zweites Kürzel wird hinzugefügt: „A1, B2“ bemaßt');
+  const ketten = await seite.textContent('#ketten-text');
+  erwarte(ketten?.includes('Transportanker') === true && ketten.includes('Bewehrung') && !ketten.includes('Durchbrüche'), 'Maßketten für genau die gewählten Teile');
+  await seite.locator('#masse button.kuerzel', { hasText: 'B2' }).click();
+  erwarte((await seite.textContent('#nur-teil-name'))?.startsWith('A1') === true, 'Nochmal antippen nimmt B2 wieder heraus');
+  await seite.locator('#nur-teil-weg').click({ timeout: 3000 });
+  erwarte(await seite.locator('#nur-teil').isHidden(), '„Alle Maße zeigen“ kehrt zurück');
+  erwarte(await seite.evaluate(() => document.activeElement?.closest('#legende') !== null), 'Fokus bleibt in der Legende');
+  if (process.env.BELEGE) await seite.screenshot({ path: `${process.env.BELEGE}/a11y-massauswahl.png` });
+  await bewehrung.click();
+
   // Dunkelmodus: eigene Farben, gleiche Kontrastregeln.
   await seite.emulateMedia({ colorScheme: 'dark' });
   await seite.waitForTimeout(400); // Farbübergänge abwarten

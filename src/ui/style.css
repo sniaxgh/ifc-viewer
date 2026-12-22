@@ -146,6 +146,12 @@ kbd { font: inherit; font-size: 0.8125rem; padding: 0.0625rem 0.375rem; border: 
 .blick button[aria-pressed="true"] { background: var(--akzent-hell); border-color: var(--akzent); color: var(--akzent); }
 body.leer .blick { display: none; }
 
+#einzelhinweis { position: absolute; z-index: 1; top: 0.75rem; left: 0.75rem; display: flex; align-items: center; gap: 0.75rem; padding: 0.375rem 0.375rem 0.375rem 0.875rem; background: var(--flaeche); border: 1px solid var(--akzent); border-radius: calc(var(--radius) + 2px); box-shadow: var(--schatten); max-width: calc(100% - 15rem); }
+#einzelhinweis p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#einzelhinweis .etikett { display: inline-block; padding: 0.0625rem 0.5rem; border-radius: 999px; background: var(--akzent-hell); color: var(--akzent); font-size: 0.8125rem; font-weight: 650; }
+#einzelhinweis .leise { color: var(--leise); }
+#einzelhinweis button { flex: none; white-space: nowrap; }
+.knoepfe button[aria-pressed="true"] { background: var(--akzent-hell); border-color: var(--akzent); color: var(--akzent); }
 #legende { position: absolute; z-index: 1; left: 0.75rem; bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.375rem 1rem; align-items: center; padding: 0.625rem 0.75rem; background: rgb(255 255 255 / 94%); color: #18181b; color-scheme: light; border: 1px solid #d4d4d8; border-radius: calc(var(--radius) + 2px); box-shadow: var(--schatten); max-width: 34rem; font-weight: 500; }
 #legende .muster { display: inline-block; width: 1.5rem; height: 0; margin-right: 0.375rem; vertical-align: middle; border-top: 3px solid currentColor; }
 #legende .l-durchbrueche { color: #1d4ed8; }
@@ -174,6 +180,8 @@ dialog.werkplan::backdrop { background: rgb(10 14 20 / 45%); backdrop-filter: bl
   #seitenleiste { border-right: 0; border-top: 1px solid var(--rand); max-height: none; }
   #ansicht { min-height: 60vh; }
   #legende { gap: .25rem .75rem; padding: .4rem .6rem; }
+  #einzelhinweis { top: auto; bottom: 4.5rem; right: 0.75rem; max-width: none; justify-content: space-between; }
+  #einzelhinweis .leise, #einzelhinweis .etikett { display: none; }
   #legende small, .unterzeile, .trenner { display: none; }
 }
 @media (pointer: coarse) { .tastenhilfe { display: none; } }
@@ -184,5 +192,6 @@ dialog.werkplan::backdrop { background: rgb(10 14 20 / 45%); backdrop-filter: bl
 @media (forced-colors: active) {
   #liste button[aria-current="true"] { border: 2px solid Highlight; }
   #legende .muster { border-top-color: CanvasText; }
-  .blick button[aria-pressed="true"] { border: 2px solid Highlight; }
+  .blick button[aria-pressed="true"], .knoepfe button[aria-pressed="true"] { border: 2px solid Highlight; }
+  #einzelhinweis { border: 2px solid Highlight; }
 }

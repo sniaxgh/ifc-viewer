@@ -123,6 +123,7 @@ export class Viewer3D {
     this.modellGruppe.clear();
     this.eintraege = [];
     this.ausgewaehlt = undefined;
+    this.einzeln = undefined;
 
     for (const f of modell.fertigteile) {
       this.fuegeHinzu(f.grundkoerper, 'grundkoerper', f);
@@ -150,6 +151,18 @@ export class Viewer3D {
     this.zeichnen();
   }
 
+  private einzeln: Fertigteil | undefined;
+
+  /**
+   * Einzelansicht: zeigt nur dieses Fertigteil (mit Durchbrüchen und Einbauteilen) und blendet alles andere aus.
+   * undefined zeigt wieder das ganze Modell.
+   */
+  zeigeEinzeln(f: Fertigteil | undefined): void {
+    this.einzeln = f;
+    for (const e of this.eintraege) e.mesh.visible = f === undefined || e.fertigteil === f;
+    this.einpassen(f);
+  }
+
   private blick: Blickrichtung = 'iso';
 
   /** Wechselt die Blickrichtung; bezieht sich auf das ausgewählte Fertigteil, sonst auf die Weltachsen. */
@@ -161,7 +174,7 @@ export class Viewer3D {
   /** Kamera auf das ganze Modell oder ein Fertigteil ausrichten. */
   einpassen(f?: Fertigteil): void {
     const box = new THREE.Box3();
-    for (const e of this.eintraege) if (!f || e.fertigteil === f) box.expandByObject(e.mesh);
+    for (const e of this.eintraege) if (e.mesh.visible && (!f || e.fertigteil === f)) box.expandByObject(e.mesh);
     if (box.isEmpty()) return;
     const mitte = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() / 2;
@@ -240,10 +253,13 @@ export class Viewer3D {
       const r = el.getBoundingClientRect();
       const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       strahl.setFromCamera(ndc, this.kamera);
-      const sichtbar = this.eintraege.filter((x) => x.rolle !== 'durchbruch').map((x) => x.mesh);
+      // Ausgeblendete Teile (Einzelansicht) sind nicht anklickbar.
+      const sichtbar = this.eintraege.filter((x) => x.rolle !== 'durchbruch' && x.mesh.visible).map((x) => x.mesh);
       const treffer = strahl.intersectObjects(sichtbar, false)[0];
       const eintrag = this.eintraege.find((x) => x.mesh === treffer?.object);
-      const f = eintrag?.fertigteil;
+      // In der Einzelansicht bleibt das gezeigte Teil gewählt, auch bei Klick ins Leere.
+      const f = eintrag?.fertigteil ?? this.einzeln;
+      if (this.einzeln && f === this.ausgewaehlt) return;
       this.waehleAus(f === this.ausgewaehlt ? undefined : f);
       this.beiAuswahl(this.ausgewaehlt);
     });

@@ -16,3 +16,4 @@ Code-Bezeichner verwenden die deutschen Begriffe ohne Umlaute (`Fertigteil`, `Du
 | Kettenmaß | `Kettenmass` | Abstand zwischen zwei aufeinanderfolgenden Punkten einer Maßkette | berechnet |
 | Maßkette | `Masskette` | Folge von Kettenmaßen entlang einer Achse, beginnend an der Bezugskante | berechnet |
 | Werkplan | `Werkplan` | 2D-Blatt pro Fertigteil mit Ansichten und Maßketten, PDF-Export | erzeugt |
+| Einzelansicht | `einzeln`, `zeigeEinzeln()` | 3D-Ansicht zeigt nur ein Fertigteil (mit Durchbrüchen und Einbauteilen), alle anderen Teile der Datei sind ausgeblendet | nur Anzeige |

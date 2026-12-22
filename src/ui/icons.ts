@@ -11,6 +11,7 @@ const pfade = {
   vorne: '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="M9 10h6v4H9z"/>',
   oben: '<path d="M4 8 12 4l8 4-8 4-8-4Z"/><path d="M4 8v2l8 4 8-4V8"/>',
   seite: '<rect x="9" y="4" width="6" height="16" rx="1"/><path d="M5 12h2M17 12h2"/>',
+  einzeln: '<path d="M12 7 7 9.5v5l5 2.5 5-2.5v-5L12 7Z"/><path d="M7 9.5 12 12l5-2.5M12 12v5"/><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3"/>',
   datei: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 14l2 2 4-4"/>',
 } as const;
 

@@ -83,6 +83,30 @@ try {
   erwarte(kleinste >= 44, `Knöpfe sind mindestens 44 px hoch (kleinster: ${Math.round(kleinste)} px)`);
   if (process.env.BELEGE) await seite.screenshot({ path: `${process.env.BELEGE}/a11y-handy.png` });
 
+  // Einzelansicht: Datei mit mehreren Fertigteilen, eines allein zeigen und zurück.
+  await seite.setViewportSize({ width: 1280, height: 800 });
+  await seite.setInputFiles('#datei', `${wurzel}test/fixtures/mehrere-fertigteile-ifc4.ifc`);
+  await seite.waitForFunction(() => document.getElementById('status')?.textContent?.includes('mehrere-fertigteile'));
+  await seite.waitForFunction(() => document.getElementById('status')?.textContent?.includes('geladen'));
+  erwarte(await seite.locator('#einzeln').isDisabled(), '„Nur dieses Teil“ ist ohne Auswahl gesperrt');
+  await seite.locator('#liste button').nth(1).focus();
+  await seite.keyboard.press('Enter');
+  await seite.locator('#einzeln').focus();
+  await seite.keyboard.press('Enter');
+  erwarte(await seite.locator('#einzeln').getAttribute('aria-pressed') === 'true', 'Einzelansicht per Tastatur, aria-pressed folgt');
+  erwarte((await seite.textContent('#status'))?.includes('Einzelansicht: Fertigteil W2') === true, 'Einzelansicht wird im Status angesagt');
+  erwarte(await seite.locator('#einzelhinweis').isVisible(), 'Hinweis „Einzelansicht“ ist sichtbar');
+  if (process.env.BELEGE) await seite.screenshot({ path: `${process.env.BELEGE}/a11y-einzeln.png` });
+  await pruefe('Einzelansicht');
+  await seite.locator('#liste button').nth(3).click();
+  erwarte((await seite.textContent('#einzel-name')) === 'Stütze S1', 'Liste wechselt in der Einzelansicht zum nächsten Teil');
+  await seite.locator('#einzel-zurueck').click({ timeout: 3000 });
+  erwarte(await seite.locator('#einzelhinweis').isHidden() && await seite.locator('#einzeln').getAttribute('aria-pressed') === 'false', '„Alle Teile zeigen“ beendet die Einzelansicht (Mausklick)');
+  erwarte(await seite.evaluate(() => document.activeElement?.closest('#liste') !== null), 'Fokus geht danach zurück in die Liste');
+  await seite.locator('#einzeln').click();
+  await seite.keyboard.press('Escape');
+  erwarte(await seite.locator('#einzelhinweis').isHidden(), 'Escape beendet die Einzelansicht');
+
   // Dunkelmodus: eigene Farben, gleiche Kontrastregeln.
   await seite.emulateMedia({ colorScheme: 'dark' });
   await seite.waitForTimeout(400); // Farbübergänge abwarten

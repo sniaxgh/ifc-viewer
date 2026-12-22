@@ -187,5 +187,114 @@
         ]
       }
     ]
+  },
+  {
+    "datei": "mehrere-fertigteile-ifc4.ifc",
+    "schema": "IFC4",
+    "fertigteile": [
+      {
+        "name": "Fertigteil W1",
+        "aussenmass": [
+          4000,
+          200,
+          2800
+        ],
+        "durchbrueche": [
+          {
+            "name": "Fenster",
+            "min": [
+              1500,
+              0,
+              1000
+            ],
+            "max": [
+              2500,
+              200,
+              1800
+            ],
+            "durchgehend": true
+          }
+        ],
+        "einbauteile": [
+          {
+            "name": "Transportanker A1",
+            "mitte": [
+              800,
+              100,
+              2750
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Fertigteil W2",
+        "aussenmass": [
+          5000,
+          250,
+          2800
+        ],
+        "durchbrueche": [
+          {
+            "name": "Tür",
+            "min": [
+              2500,
+              0,
+              0
+            ],
+            "max": [
+              3500,
+              250,
+              2100
+            ],
+            "durchgehend": true
+          }
+        ],
+        "einbauteile": []
+      },
+      {
+        "name": "Fertigteil D1",
+        "aussenmass": [
+          4800,
+          2000,
+          200
+        ],
+        "durchbrueche": [
+          {
+            "name": "Schacht",
+            "min": [
+              2000,
+              800,
+              0
+            ],
+            "max": [
+              2400,
+              1200,
+              200
+            ],
+            "durchgehend": true
+          }
+        ],
+        "einbauteile": [
+          {
+            "name": "Elektrodose E1",
+            "mitte": [
+              1000,
+              1000,
+              40
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Stütze S1",
+        "aussenmass": [
+          400,
+          400,
+          3000
+        ],
+        "durchbrueche": [],
+        "einbauteile": []
+      }
+    ]
   }
 ]

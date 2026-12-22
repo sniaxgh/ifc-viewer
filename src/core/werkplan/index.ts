@@ -156,7 +156,8 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
 
   teile.push(schriftfeld(f, b, kopf, massstab));
   teile.push(legende(BLATT.rand, BLATT.hoehe - BLATT.rand / 2 - 3, new Set(b.massketten.map((k) => k.art))));
-  teile.push(einbauteilListe(b, sU.x, sU.y + 2 * MASS_ABSTAND + 14));
+  // Listen unter der letzten Maßkette der Seitenansicht, egal wie viele Ketten es sind.
+  teile.push(einbauteilListe(b, sU.x, sU.y + kettenFuer('y').length * MASS_ABSTAND + 6));
 
   const beschreibung = `Ansicht, Draufsicht und Seitenansicht im Maßstab 1:${massstab}. Außenmaß ${L} × ${B} × ${H} mm, `
     + `${b.durchbrueche.length} Durchbrüche, ${b.einbauteile.length} Einbauteile. Alle Maße auch in den Listen auf dem Blatt.`;

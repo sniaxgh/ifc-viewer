@@ -278,9 +278,13 @@ export class Viewer3D {
       // Ausgeblendete Teile (Einzelansicht) sind nicht anklickbar.
       // Durchbrüche nur am gewählten Fertigteil, sonst würden sie Klicks auf andere Teile abfangen.
       const sichtbar = this.eintraege.filter((x) => x.mesh.visible && (x.rolle !== 'durchbruch' || x.fertigteil === this.ausgewaehlt)).map((x) => x.mesh);
-      const alle = strahl.intersectObjects(sichtbar, false).map((t) => this.eintraege.find((x) => x.mesh === t.object));
-      // Der gewählte Grundkörper ist durchscheinend: einbetonierte Teile dahinter gehen vor.
-      const eintrag = alle.find((x) => x !== undefined && x.fertigteil === this.ausgewaehlt && x.rolle !== 'grundkoerper') ?? alle[0];
+      const alle = strahl.intersectObjects(sichtbar, false).flatMap((t) => this.eintraege.filter((x) => x.mesh === t.object));
+      // Der gewählte Grundkörper ist durchscheinend: einbetonierte Teile dahinter gehen vor,
+      // aber nur bis zum ersten undurchsichtigen Hindernis (z. B. ein anderes Fertigteil davor).
+      const durchsichtig = (x: Eintrag): boolean => x.rolle === 'durchbruch' || (x.rolle === 'grundkoerper' && x.fertigteil === this.ausgewaehlt);
+      const hindernis = alle.findIndex((x) => !durchsichtig(x) && x.fertigteil !== this.ausgewaehlt);
+      const erreichbar = hindernis < 0 ? alle : alle.slice(0, hindernis);
+      const eintrag = erreichbar.find((x) => x.fertigteil === this.ausgewaehlt && x.rolle !== 'grundkoerper') ?? alle[0];
       // In der Einzelansicht bleibt das gezeigte Teil gewählt, auch bei Klick ins Leere.
       if (eintrag && this.ausgewaehlt && eintrag.fertigteil === this.ausgewaehlt
         && this.beiTeilKlick(eintrag.rolle === 'grundkoerper' ? undefined : eintrag.elementId)) return;

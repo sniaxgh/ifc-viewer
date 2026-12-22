@@ -169,6 +169,58 @@ def decke(filename: str):
     }
 
 
+def mehrere(filename: str):
+    """Eine Datei mit mehreren Fertigteilen: zwei Wände, eine Stütze, eine Decke."""
+    schema = "IFC4"
+    f, body, storey = new_file(schema)
+    soll = []
+    top = []
+
+    def baugruppe(name, parts, place):
+        asm = api.run("root.create_entity", f, ifc_class="IfcElementAssembly", name=name)
+        PLACEMENTS.append((asm, place))
+        api.run("aggregate.assign_object", f, relating_object=asm, products=parts)
+        top.append(asm)
+
+    p1 = matrix(0, 0, 0)
+    w1 = box(f, body, "IfcWall", "Wand W1", 4000, 200, 2800, p1)
+    opening(f, body, w1, "Fenster", 1000, 200, 800, (1500, 0, 1000), p1)
+    a1 = accessory(f, body, schema, "Transportanker A1", 50, 50, 100, (775, 75, 2700), p1)
+    baugruppe("Fertigteil W1", [w1, a1], p1)
+    soll.append({"name": "Fertigteil W1", "aussenmass": [4000, 200, 2800],
+                 "durchbrueche": [{"name": "Fenster", "min": [1500, 0, 1000], "max": [2500, 200, 1800], "durchgehend": True}],
+                 "einbauteile": [{"name": "Transportanker A1", "mitte": [800, 100, 2750]}]})
+
+    p2 = matrix(0, 3000, 0)
+    w2 = box(f, body, "IfcWall", "Wand W2", 5000, 250, 2800, p2)
+    opening(f, body, w2, "Tür", 1000, 250, 2100, (2500, 0, 0), p2)
+    baugruppe("Fertigteil W2", [w2], p2)
+    soll.append({"name": "Fertigteil W2", "aussenmass": [5000, 250, 2800],
+                 "durchbrueche": [{"name": "Tür", "min": [2500, 0, 0], "max": [3500, 250, 2100], "durchgehend": True}],
+                 "einbauteile": []})
+
+    p3 = matrix(6500, 0, 0)
+    s1 = box(f, body, "IfcColumn", "Stütze S1", 400, 400, 3000, p3)
+    top.append(s1)
+    stuetze = {"name": "Stütze S1", "aussenmass": [400, 400, 3000], "durchbrueche": [], "einbauteile": []}
+
+    p4 = matrix(8000, 0, 0)
+    d1 = box(f, body, "IfcSlab", "Decke D1", 4800, 2000, 200, p4, predefined="FLOOR")
+    opening(f, body, d1, "Schacht", 400, 400, 200, (2000, 800, 0), p4)
+    e1 = accessory(f, body, schema, "Elektrodose E1", 80, 80, 80, (960, 960, 0), p4)
+    baugruppe("Fertigteil D1", [d1, e1], p4)
+    soll.append({"name": "Fertigteil D1", "aussenmass": [4800, 2000, 200],
+                 "durchbrueche": [{"name": "Schacht", "min": [2000, 800, 0], "max": [2400, 1200, 200], "durchgehend": True}],
+                 "einbauteile": [{"name": "Elektrodose E1", "mitte": [1000, 1000, 40]}]})
+
+    api.run("spatial.assign_container", f, relating_structure=storey, products=top)
+    finalize_placements(f)
+    f.write(str(OUT / filename))
+    # Der Import liefert erst Baugruppen, dann einzelne Betonbauteile.
+    soll.append(stuetze)
+    return {"datei": filename, "schema": schema, "fertigteile": soll}
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     soll = [
@@ -176,6 +228,7 @@ def main():
         wand("IFC2X3", "wand-durchbruch-ifc2x3.ifc", matrix(), with_assembly=True, with_anchors=True),
         wand("IFC4", "wand-gedreht-ifc4.ifc", matrix(10000, 5000, 0, 30), with_assembly=False, with_anchors=False),
         decke("decke-einbauteile-ifc4.ifc"),
+        mehrere("mehrere-fertigteile-ifc4.ifc"),
     ]
     (OUT / "sollmasse.json").write_text(json.dumps(soll, indent=2, ensure_ascii=False) + "\n")
     print("geschrieben:", ", ".join(s["datei"] for s in soll))

@@ -31,6 +31,11 @@ const masseBereich = element('masse', HTMLElement);
 const masseInhalt = element('masse-inhalt', HTMLDivElement);
 
 const anzahl = element('anzahl', HTMLSpanElement);
+const knopfEinzeln = element('einzeln', HTMLButtonElement);
+const einzelHinweis = element('einzelhinweis', HTMLDivElement);
+const einzelName = element('einzel-name', HTMLElement);
+const einzelRest = element('einzel-rest', HTMLSpanElement);
+const einzelZurueck = element('einzel-zurueck', HTMLButtonElement);
 const listeLeer = element('liste-leer', HTMLParagraphElement);
 const startOeffnen = element('start-oeffnen', HTMLButtonElement);
 const blickKnoepfe = [...document.querySelectorAll<HTMLButtonElement>('.blick button[data-blick]')];
@@ -38,6 +43,8 @@ const blickKnoepfe = [...document.querySelectorAll<HTMLButtonElement>('.blick bu
 iconsEinsetzen(document.body);
 
 let modell: Modell | undefined;
+/** Fertigteil der Einzelansicht; undefined = ganzes Modell sichtbar. */
+let einzeln: Fertigteil | undefined;
 const viewer = new Viewer3D(ansicht, (f) => { zeigeAuswahl(f); });
 
 /** Zeigt die Maße der übergebenen Fertigteile im 3D-Viewer (leere Liste = keine Maße). */
@@ -65,6 +72,8 @@ async function oeffne(datei: File): Promise<void> {
   status.textContent = `${datei.name} geladen: ${modell.schema}, ${modell.fertigteile.length} Fertigteile, ${sek} Sekunden.`;
   viewer.beschreibe(`3D-Ansicht von ${datei.name} mit ${modell.fertigteile.length} Fertigteilen`);
   viewer.zeigeModell(modell);
+  einzeln = undefined;
+  zeigeEinzelZustand();
   zeigeListe(modell);
   document.body.classList.remove('leer');
   anzahl.textContent = String(modell.fertigteile.length);
@@ -104,8 +113,10 @@ function zeigeListe(m: Modell): void {
     knopf.append(name, info);
     knopf.addEventListener('click', () => {
       viewer.waehleAus(f);
-      viewer.einpassen(f);
       zeigeAuswahl(f);
+      // In der Einzelansicht wechselt die Liste direkt zum nächsten Teil.
+      if (einzeln) zeigeEinzeln(f);
+      else viewer.einpassen(f);
     });
     // Pfeiltasten wandern durch die Liste.
     knopf.addEventListener('keydown', (e) => {
@@ -176,9 +187,49 @@ function tabelle(titel: string, kopf: readonly string[], zeilen: readonly (reado
   return t;
 }
 
+/** Einzelansicht ein (Fertigteil) oder aus (undefined). */
+function zeigeEinzeln(f: Fertigteil | undefined): void {
+  einzeln = f;
+  viewer.zeigeEinzeln(f);
+  zeigeEinzelZustand();
+  if (f && modell) {
+    status.setAttribute('role', 'status');
+    status.textContent = `Einzelansicht: ${f.name}. ${einzelRestText(modell)} Esc oder „Alle Teile zeigen“ kehrt zurück.`;
+    viewer.beschreibe(`3D-Ansicht, nur ${f.name}`);
+  } else if (modell) {
+    status.textContent = `Ganzes Modell: ${anzahlText(modell.fertigteile.length, 'Fertigteil', 'Fertigteile')} sichtbar.`;
+    viewer.beschreibe(auswahl ? `3D-Ansicht, ausgewählt: ${auswahl.name}` : `3D-Ansicht mit ${modell.fertigteile.length} Fertigteilen`);
+  }
+}
+
+function einzelRestText(m: Modell): string {
+  const rest = m.fertigteile.length - 1 + m.sonstige.length;
+  return rest === 1 ? '1 weiteres Teil ausgeblendet.' : `${rest} weitere Teile ausgeblendet.`;
+}
+
+function zeigeEinzelZustand(): void {
+  knopfEinzeln.setAttribute('aria-pressed', String(einzeln !== undefined));
+  einzelHinweis.hidden = einzeln === undefined;
+  einzelName.textContent = einzeln?.name ?? '';
+  einzelRest.textContent = einzeln && modell ? einzelRestText(modell) : '';
+}
+
+function beendeEinzeln(): void {
+  if (!einzeln) return;
+  const war = einzeln;
+  zeigeEinzeln(undefined);
+  viewer.einpassen();
+  // Fokus nicht ins Leere fallen lassen, wenn der Zurück-Knopf verschwindet.
+  if (document.activeElement === einzelZurueck || document.activeElement === document.body) {
+    liste.querySelector<HTMLButtonElement>(`button[data-id="${String(war.id)}"]`)?.focus();
+  }
+}
+
 function zeigeAuswahl(f: Fertigteil | undefined): void {
   auswahl = f;
   knopfWerkplan.disabled = f === undefined;
+  // Einzelansicht lohnt nur, wenn es etwas zum Ausblenden gibt.
+  knopfEinzeln.disabled = f === undefined || modell === undefined || modell.fertigteile.length + modell.sonstige.length < 2;
   zeigeMasse(f ? [f] : []);
   for (const b of liste.querySelectorAll('button')) {
     if (f !== undefined && b.dataset['id'] === String(f.id)) b.setAttribute('aria-current', 'true');
@@ -227,13 +278,24 @@ startOeffnen.addEventListener('click', () => { eingabe.click(); });
 window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); eingabe.click(); }
 });
+knopfEinzeln.addEventListener('click', () => {
+  if (einzeln) { beendeEinzeln(); return; }
+  if (auswahl) zeigeEinzeln(auswahl);
+});
+einzelZurueck.addEventListener('click', () => { beendeEinzeln(); });
+window.addEventListener('keydown', (e) => {
+  // Der Werkplan-Dialog behandelt Escape selbst.
+  if (e.key === 'Escape' && einzeln && !document.querySelector('dialog[open]')) { e.preventDefault(); beendeEinzeln(); }
+});
 knopfAlles.addEventListener('click', () => {
+  if (einzeln) zeigeEinzeln(undefined);
   viewer.waehleAus(undefined);
   viewer.einpassen();
   zeigeAuswahl(undefined);
 });
 knopfAllesBemassen.addEventListener('click', () => {
   if (!modell) return;
+  if (einzeln) zeigeEinzeln(undefined);
   viewer.waehleAus(undefined);
   zeigeAuswahl(undefined);
   zeigeMasse(modell.fertigteile);

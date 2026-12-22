@@ -19,3 +19,5 @@ Code-Bezeichner verwenden die deutschen Begriffe ohne Umlaute (`Fertigteil`, `Du
 | Einzelansicht | `einzeln`, `zeigeEinzeln()` | 3D-Ansicht zeigt nur ein Fertigteil (mit Durchbrüchen und Einbauteilen), alle anderen Teile der Datei sind ausgeblendet | nur Anzeige |
 | Maßauswahl | `MassAuswahl`, `waehleMasse()` | Welche Maße gezeigt werden: Gruppen (Durchbrüche, Einbauteile, Bewehrung) an/aus oder nur ein einzelnes Teil. Außenmaß immer. Gilt für 3D und Werkplan | nur Anzeige |
 | Bewehrung | Gruppe `bewehrung` | Stäbe, Matten, Spannglieder; eigene Maßkette (grün, gepunktet), standardmäßig nicht bemaßt | `IfcReinforcingBar`, `IfcReinforcingMesh`, `IfcTendon` … |
+| Plan-Schreibweise | `planMass()` | Maßzahlen wie auf Fertigteilplänen: unter 1 m in cm, sonst m, mm hochgestellt (2795 → 2.79⁵). Tabellen bleiben in mm | nur Anzeige |
+| Kategorie | `kategorie` | Art eines Einbauteils aus dem Namen ohne Positionsnummer („Transportanker A1“ → „Transportanker“); je Kategorie eine Maßkette mit diesem Namen | aus `Name` |

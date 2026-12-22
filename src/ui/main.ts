@@ -237,7 +237,7 @@ function zeigeKettenText(f: Fertigteil): void {
     const p = document.createElement('p');
     p.className = 'kette';
     const titel = document.createElement('b');
-    titel.textContent = `${achsName[k.achse]}, ${KETTEN_TITEL[k.art]}:`;
+    titel.textContent = `${achsName[k.achse]}, ${k.titel}:`;
     p.append(titel, ` ${k.kettenmasse.map((m) => (m.bezug === undefined ? `${m.wert}` : `${m.wert} (${m.bezug})`)).join(' · ')} mm`);
     return p;
   }));

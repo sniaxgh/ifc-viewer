@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bemasse } from '../src/core/bemassung';
+import { bemasse, STANDARD_AUSWAHL, waehleMasse } from '../src/core/bemassung';
 import { ladeModell } from '../src/core/ifc-import';
 
 /**
@@ -51,8 +51,10 @@ describe('Bemaßung gegen Sollmaße', () => {
         });
 
         it('Einbauteile: Mittelpunkt ab Bezugskante', () => {
+          // Namen können sich wiederholen (Bewehrung „d 10“): Teil mit gleichem Namen und nächster Lage.
           for (const se of sf.einbauteile) {
-            const e = b.einbauteile.find((x) => x.name === se.name);
+            const abstand = (m: readonly number[]): number => Math.hypot(...m.map((v, i) => v - (se.mitte[i] ?? 0)));
+            const e = b.einbauteile.filter((x) => x.name === se.name).sort((p, q) => abstand(p.mitte) - abstand(q.mitte))[0];
             expect(e, se.name).toBeDefined();
             if (e) nahe(e.mitte, se.mitte);
           }
@@ -70,7 +72,7 @@ describe('Bemaßung gegen Sollmaße', () => {
           const bezuege = (art: string): string => b.massketten.filter((k) => k.art === art)
             .flatMap((k) => [...k.punkte.map((p) => p.bezug), ...k.kettenmasse.map((m) => m.bezug)]).join(',');
           for (const d of b.durchbrueche) expect(bezuege('durchbrueche')).toContain(d.kurz);
-          for (const e of b.einbauteile) expect(bezuege('einbauteile')).toContain(e.kurz);
+          for (const e of b.einbauteile) expect(bezuege(e.gruppe)).toContain(e.kurz);
         });
       });
     }
@@ -87,5 +89,38 @@ describe('Bemaßung gegen Sollmaße', () => {
     // Anker bei 800 und 3200.
     expect(x[1]?.punkte).toEqual([{ wert: 0 }, { wert: 800, bezug: 'A1' }, { wert: 3200, bezug: 'A2' }, { wert: 4000 }]);
     expect(x[2]?.kettenmasse).toEqual([{ wert: 4000 }]);
+  });
+
+  it('Bewehrung ist eine eigene Gruppe mit B-Nummern und standardmäßig aus', async () => {
+    const modell = await ladeModell(new Uint8Array(readFileSync(join(ordner, 'mehrere-fertigteile-ifc4.ifc'))));
+    const f = modell.fertigteile.find((x) => x.name === 'Fertigteil W1');
+    if (!f) throw new Error('W1 fehlt');
+    const b = bemasse(f);
+    const staebe = b.einbauteile.filter((e) => e.gruppe === 'bewehrung');
+    expect(staebe.map((e) => e.kurz)).toEqual(['B1', 'B2', 'B3']);
+    expect(b.einbauteile.find((e) => e.name === 'Transportanker A1')?.gruppe).toBe('einbauteile');
+    expect(b.massketten.filter((k) => k.achse === 'x').map((k) => k.art)).toEqual(['durchbrueche', 'einbauteile', 'bewehrung', 'gesamt']);
+    const standard = waehleMasse(b, STANDARD_AUSWAHL);
+    expect(standard.massketten.filter((k) => k.achse === 'x').map((k) => k.art)).toEqual(['durchbrueche', 'einbauteile', 'gesamt']);
+    expect(standard.einbauteile.map((e) => e.kurz)).toEqual(['A1']);
+  });
+
+  it('Klick auf ein Teil: nur dieses Teil wird bemaßt, Außenmaß bleibt', async () => {
+    const modell = await ladeModell(new Uint8Array(readFileSync(join(ordner, 'decke-einbauteile-ifc4.ifc'))));
+    const f = modell.fertigteile[0];
+    if (!f) throw new Error('Decke fehlt');
+    const b = bemasse(f);
+    const e2 = b.einbauteile.find((e) => e.kurz === 'E2');
+    if (!e2) throw new Error('E2 fehlt');
+    const nur = waehleMasse(b, { gruppen: STANDARD_AUSWAHL.gruppen, teilId: e2.id });
+    expect(nur.durchbrueche).toEqual([]);
+    expect(nur.einbauteile.map((e) => e.kurz)).toEqual(['E2']);
+    expect(nur.aussenmass).toEqual(b.aussenmass);
+    const x = nur.massketten.filter((k) => k.achse === 'x');
+    expect(x.map((k) => k.art)).toEqual(['einbauteile', 'gesamt']);
+    expect(x[0]?.punkte).toEqual([{ wert: 0 }, { wert: 3000, bezug: 'E2' }, { wert: 6000 }]);
+    // Ohne Gruppen bleibt nur das Gesamtmaß.
+    const leer = waehleMasse(b, { gruppen: new Set() });
+    expect(leer.massketten.map((k) => k.art)).toEqual(['gesamt', 'gesamt', 'gesamt']);
   });
 });

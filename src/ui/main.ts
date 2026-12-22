@@ -1,7 +1,7 @@
 import type { Fertigteil, Modell } from '../core/model';
 import { ladeModell } from '../core/ifc-import';
 import { WEB_IFC_WASM_URL } from '../core/ifc-import/wasm-browser';
-import { bemasse, KETTEN_TITEL } from '../core/bemassung';
+import { bemasse, KETTEN_TITEL, STANDARD_AUSWAHL, waehleMasse, type Bemassung, type MassAuswahl, type TeilGruppe } from '../core/bemassung';
 import { entsorgeMasslinien, masslinien } from './masslinien';
 import { Viewer3D, type Blickrichtung } from './viewer';
 import { iconsEinsetzen } from './icons';
@@ -38,6 +38,10 @@ const einzelRest = element('einzel-rest', HTMLSpanElement);
 const einzelZurueck = element('einzel-zurueck', HTMLButtonElement);
 const listeLeer = element('liste-leer', HTMLParagraphElement);
 const startOeffnen = element('start-oeffnen', HTMLButtonElement);
+const gruppenKnoepfe = [...legende.querySelectorAll<HTMLButtonElement>('button[data-gruppe]')];
+const nurTeil = element('nur-teil', HTMLDivElement);
+const nurTeilName = element('nur-teil-name', HTMLElement);
+const nurTeilWeg = element('nur-teil-weg', HTMLButtonElement);
 const blickKnoepfe = [...document.querySelectorAll<HTMLButtonElement>('.blick button[data-blick]')];
 
 iconsEinsetzen(document.body);
@@ -45,15 +49,80 @@ iconsEinsetzen(document.body);
 let modell: Modell | undefined;
 /** Fertigteil der Einzelansicht; undefined = ganzes Modell sichtbar. */
 let einzeln: Fertigteil | undefined;
-const viewer = new Viewer3D(ansicht, (f) => { zeigeAuswahl(f); });
+/** Welche Gruppen bemaßt werden; gilt für alle Fertigteile und den Werkplan. */
+const gruppen = new Set<TeilGruppe>(STANDARD_AUSWAHL.gruppen);
+/** Einzelnes Teil, das allein bemaßt wird (Klick ins Modell oder aufs Kürzel). */
+let nurTeilId: number | undefined;
+/** Fertigteile, deren Maße gerade gezeigt werden. */
+let bemasst: readonly Fertigteil[] = [];
+
+const viewer = new Viewer3D(ansicht, (f) => { zeigeAuswahl(f); }, (id) => {
+  // Klick auf ein Teil des gewählten Fertigteils: nur dieses bemaßen; Klick auf den Grundkörper hebt das auf.
+  if (id !== undefined) { setzeNurTeil(id === nurTeilId ? undefined : id); return true; }
+  if (nurTeilId !== undefined) { setzeNurTeil(undefined); return true; }
+  return false;
+});
+
+function massAuswahl(): MassAuswahl {
+  return nurTeilId === undefined ? { gruppen } : { gruppen, teilId: nurTeilId };
+}
+
+/** Bemaßung eines Fertigteils, gefiltert nach der aktuellen Maßauswahl. */
+function gezeigteMasse(f: Fertigteil): Bemassung {
+  const b = bemasse(f);
+  const gehoertDazu = nurTeilId !== undefined && [...b.durchbrueche, ...b.einbauteile].some((t) => t.id === nurTeilId);
+  return waehleMasse(b, gehoertDazu ? massAuswahl() : { gruppen });
+}
 
 /** Zeigt die Maße der übergebenen Fertigteile im 3D-Viewer (leere Liste = keine Maße). */
 function zeigeMasse(teile: readonly Fertigteil[]): void {
+  bemasst = teile;
   for (const kind of viewer.ueberlagerung.children) entsorgeMasslinien(kind);
   viewer.ueberlagerung.clear();
-  for (const f of teile) viewer.ueberlagerung.add(masslinien(bemasse(f)));
+  for (const f of teile) viewer.ueberlagerung.add(masslinien(gezeigteMasse(f)));
   legende.hidden = teile.length === 0;
+  zeigeMassLegende();
   viewer.zeichnen();
+}
+
+/** Knöpfe der Legende: Zustand, Anzahl je Gruppe, Hinweis „Nur … bemaßt“. */
+function zeigeMassLegende(): void {
+  const alle = bemasst.map((f) => bemasse(f));
+  const zahl: Record<TeilGruppe, number> = { durchbrueche: 0, einbauteile: 0, bewehrung: 0 };
+  for (const b of alle) {
+    zahl.durchbrueche += b.durchbrueche.length;
+    for (const e of b.einbauteile) zahl[e.gruppe]++;
+  }
+  for (const k of gruppenKnoepfe) {
+    const g = gruppeVon(k);
+    if (!g) continue;
+    k.setAttribute('aria-pressed', String(gruppen.has(g)));
+    const anz = k.querySelector('.anz');
+    if (anz) anz.textContent = `(${zahl[g]})`;
+    // Gruppen ohne Teile verschwinden; Bewehrung gibt es nur in manchen Dateien.
+    k.hidden = zahl[g] === 0;
+    k.disabled = nurTeilId !== undefined;
+  }
+  const teil = alle.flatMap((b) => [...b.durchbrueche, ...b.einbauteile]).find((t) => t.id === nurTeilId);
+  nurTeil.hidden = teil === undefined;
+  nurTeilName.textContent = teil ? (teil.kurz === teil.name ? teil.name : `${teil.kurz} (${teil.name})`) : '';
+  for (const k of masseInhalt.querySelectorAll<HTMLButtonElement>('button[data-teil]')) {
+    k.setAttribute('aria-pressed', String(k.dataset['teil'] === String(nurTeilId)));
+  }
+}
+
+function gruppeVon(k: HTMLElement): TeilGruppe | undefined {
+  const g = k.dataset['gruppe'];
+  return g === 'durchbrueche' || g === 'einbauteile' || g === 'bewehrung' ? g : undefined;
+}
+
+function setzeNurTeil(id: number | undefined): void {
+  nurTeilId = id;
+  viewer.hebeHervor(id);
+  zeigeMasse(bemasst);
+  if (auswahl) zeigeKettenText(auswahl);
+  status.setAttribute('role', 'status');
+  status.textContent = id === undefined ? 'Alle Maße der gewählten Gruppen werden gezeigt.' : `Nur ${nurTeilName.textContent} bemaßt. Klick auf den Grundkörper oder „Alle Maße zeigen“ kehrt zurück.`;
 }
 
 async function oeffne(datei: File): Promise<void> {
@@ -141,29 +210,41 @@ function zeigeMassTabelle(f: Fertigteil | undefined): void {
   teile.push(absatz(`Außenmaß: Länge ${b.aussenmass.laenge} mm, Breite ${b.aussenmass.breite} mm, Höhe ${b.aussenmass.hoehe} mm. Alle Lagen in mm ab der Bezugskante (x Länge, y Breite, z Höhe).`));
   if (b.durchbrueche.length > 0) {
     teile.push(tabelle('Durchbrüche und Aussparungen', ['Kürzel', 'Art', 'Größe x × y × z', 'Lage x / y / z'],
-      b.durchbrueche.map((d) => [d.kurz === d.name ? d.name : `${d.kurz} (${d.name})`, d.durchgehend ? 'Durchbruch' : 'Aussparung', d.groesse.join(' × '), d.min.join(' / ')])));
+      b.durchbrueche.map((d) => [d.kurz === d.name ? d.name : `${d.kurz} (${d.name})`, d.durchgehend ? 'Durchbruch' : 'Aussparung', d.groesse.join(' × '), d.min.join(' / ')]),
+      b.durchbrueche.map((d) => d.id)));
   }
-  if (b.einbauteile.length > 0) {
-    teile.push(tabelle('Einbauteile (Mittelpunkt)', ['Kürzel', 'Name', 'Mitte x / y / z'],
-      b.einbauteile.map((e) => [e.kurz, e.name, e.mitte.join(' / ')])));
+  for (const [gruppe, titel] of [['einbauteile', 'Einbauteile (Mittelpunkt)'], ['bewehrung', 'Bewehrung (Mittelpunkt)']] as const) {
+    const liste = b.einbauteile.filter((e) => e.gruppe === gruppe);
+    if (liste.length === 0) continue;
+    teile.push(tabelle(titel, ['Kürzel', 'Name', 'Mitte x / y / z'], liste.map((e) => [e.kurz, e.name, e.mitte.join(' / ')]), liste.map((e) => e.id)));
   }
   const ueberschrift = document.createElement('h3');
-  ueberschrift.textContent = 'Maßketten';
+  ueberschrift.textContent = 'Gezeigte Maßketten';
   ueberschrift.className = 'nur-screenreader';
-  teile.push(ueberschrift);
+  const ketten = document.createElement('div');
+  ketten.id = 'ketten-text';
+  teile.push(ueberschrift, ketten);
+  masseInhalt.replaceChildren(...teile);
+  zeigeKettenText(f);
+}
+
+/** Die Maßketten, die gerade im 3D zu sehen sind, als Text. */
+function zeigeKettenText(f: Fertigteil): void {
+  const ziel = document.getElementById('ketten-text');
+  if (!ziel) return;
   const achsName = { x: 'Länge (x)', y: 'Breite (y)', z: 'Höhe (z)' } as const;
-  for (const k of b.massketten) {
+  ziel.replaceChildren(...gezeigteMasse(f).massketten.map((k) => {
     const p = document.createElement('p');
     p.className = 'kette';
     const titel = document.createElement('b');
     titel.textContent = `${achsName[k.achse]}, ${KETTEN_TITEL[k.art]}:`;
     p.append(titel, ` ${k.kettenmasse.map((m) => (m.bezug === undefined ? `${m.wert}` : `${m.wert} (${m.bezug})`)).join(' · ')} mm`);
-    teile.push(p);
-  }
-  masseInhalt.replaceChildren(...teile);
+    return p;
+  }));
 }
 
-function tabelle(titel: string, kopf: readonly string[], zeilen: readonly (readonly string[])[]): HTMLTableElement {
+/** Tabelle mit Zeilenköpfen; mit `ids` wird das Kürzel ein Knopf „nur dieses Teil bemaßen“. */
+function tabelle(titel: string, kopf: readonly string[], zeilen: readonly (readonly string[])[], ids?: readonly number[]): HTMLTableElement {
   const t = document.createElement('table');
   const cap = t.createCaption();
   cap.textContent = titel;
@@ -175,12 +256,25 @@ function tabelle(titel: string, kopf: readonly string[], zeilen: readonly (reado
     kopfZeile.append(th);
   });
   const rumpf = t.createTBody();
-  for (const z of zeilen) {
+  for (const [r, z] of zeilen.entries()) {
     const tr = rumpf.insertRow();
     z.forEach((wert, i) => {
       const zelle = i === 0 ? document.createElement('th') : document.createElement('td');
+      const id = ids?.[r];
       if (i === 0) zelle.setAttribute('scope', 'row');
-      zelle.textContent = wert;
+      if (i === 0 && id !== undefined) {
+        const k = document.createElement('button');
+        k.type = 'button';
+        k.className = 'kuerzel';
+        k.dataset['teil'] = String(id);
+        k.textContent = wert;
+        k.title = `Nur ${wert} bemaßen`;
+        k.setAttribute('aria-pressed', String(id === nurTeilId));
+        k.addEventListener('click', () => { setzeNurTeil(id === nurTeilId ? undefined : id); });
+        zelle.append(k);
+      } else {
+        zelle.textContent = wert;
+      }
       tr.append(zelle);
     });
   }
@@ -226,6 +320,7 @@ function beendeEinzeln(): void {
 }
 
 function zeigeAuswahl(f: Fertigteil | undefined): void {
+  if (f !== auswahl) { nurTeilId = undefined; viewer.hebeHervor(undefined); }
   auswahl = f;
   knopfWerkplan.disabled = f === undefined;
   // Einzelansicht lohnt nur, wenn es etwas zum Ausblenden gibt.
@@ -272,6 +367,23 @@ for (const b of blickKnoepfe) {
   }
 }
 
+for (const k of gruppenKnoepfe) {
+  k.addEventListener('click', () => {
+    const g = gruppeVon(k);
+    if (!g) return;
+    if (gruppen.has(g)) gruppen.delete(g); else gruppen.add(g);
+    zeigeMasse(bemasst);
+    if (auswahl) zeigeKettenText(auswahl);
+    status.setAttribute('role', 'status');
+    status.textContent = `${KETTEN_TITEL[g]}: Maße ${gruppen.has(g) ? 'an' : 'aus'}.`;
+  });
+}
+nurTeilWeg.addEventListener('click', () => {
+  setzeNurTeil(undefined);
+  // Fokus nicht verlieren, wenn der Knopf verschwindet.
+  gruppenKnoepfe.find((k) => !k.hidden)?.focus();
+});
+
 knopfOeffnen.addEventListener('click', () => { eingabe.click(); });
 startOeffnen.addEventListener('click', () => { eingabe.click(); });
 // Tastenkürzel: Strg/Cmd + O öffnet eine Datei.
@@ -285,7 +397,10 @@ knopfEinzeln.addEventListener('click', () => {
 einzelZurueck.addEventListener('click', () => { beendeEinzeln(); });
 window.addEventListener('keydown', (e) => {
   // Der Werkplan-Dialog behandelt Escape selbst.
-  if (e.key === 'Escape' && einzeln && !document.querySelector('dialog[open]')) { e.preventDefault(); beendeEinzeln(); }
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  // Erst „nur ein Teil bemaßt“ aufheben, dann die Einzelansicht.
+  if (nurTeilId !== undefined) { e.preventDefault(); setzeNurTeil(undefined); return; }
+  if (einzeln) { e.preventDefault(); beendeEinzeln(); }
 });
 knopfAlles.addEventListener('click', () => {
   if (einzeln) zeigeEinzeln(undefined);
@@ -303,7 +418,7 @@ knopfAllesBemassen.addEventListener('click', () => {
 });
 knopfWerkplan.addEventListener('click', () => {
   if (!auswahl || !modell) return;
-  zeigeWerkplan(auswahl, modell.fertigteile, { datei: dateiname, datum: new Date().toLocaleDateString('de-DE') });
+  zeigeWerkplan(auswahl, modell.fertigteile, { datei: dateiname, datum: new Date().toLocaleDateString('de-DE') }, gezeigteMasse);
 });
 eingabe.addEventListener('change', () => {
   const datei = eingabe.files?.[0];

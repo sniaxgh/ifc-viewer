@@ -11,7 +11,9 @@ export const BLATT = { breite: 420, hoehe: 297, rand: 12 } as const;
 const MASSSTAEBE = [1, 2, 5, 10, 15, 20, 25, 50, 75, 100, 200] as const;
 const SCHRIFT = 2.8;
 /** Farben wie im 3D-Viewer: Durchbrüche blau, Einbauteile orange, Gesamtmaß schwarz. */
-const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#b13a0a', gesamt: '#18181b' };
+const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#b13a0a', bewehrung: '#15803d', gesamt: '#18181b' };
+/** Strichart je Kette: unterscheidbar auch ohne Farbe (Schwarzweißdruck, Farbsehschwäche). */
+const STRICH: Record<KettenArt, string> = { durchbrueche: '', einbauteile: ' stroke-dasharray="2 1"', bewehrung: ' stroke-dasharray="0.6 0.8"', gesamt: '' };
 /** Abstand der Maßlinien vom Bauteil bzw. untereinander, auf Papier (mm). */
 const MASS_ABSTAND = 8;
 const KOPF_HOEHE = 28;
@@ -36,11 +38,16 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
   const L = b.aussenmass.laenge, B = b.aussenmass.breite, H = b.aussenmass.hoehe;
   const lokal = zuLokal(b.koordinatensystem);
   const kanten = kantenLokal(f.grundkoerper.netz, lokal);
-  const einbauteile = f.einbauteile.map((e) => ({ name: e.name, huelle: huelle(transformiert(e.netz, lokal)) }));
+  // Nur die bemaßten Teile zeichnen (Maßauswahl), in der Farbe ihrer Gruppe.
+  const gezeigt = new Map(b.einbauteile.map((e) => [e.id, e.gruppe]));
+  const einbauteile = f.einbauteile.flatMap((e) => {
+    const gruppe = gezeigt.get(e.id);
+    return gruppe === undefined ? [] : [{ gruppe, huelle: huelle(transformiert(e.netz, lokal)) }];
+  });
 
   // Platz für Maßlinien: zwei Ringe auf jeder bemaßten Seite plus Ansichtstitel.
-  // Platz für bis zu drei Maßketten je Seite (Durchbrüche, Einbauteile, Gesamt) plus Titel.
-  const ringAnzahl = 1 + (f.durchbrueche.length > 0 ? 1 : 0) + (f.einbauteile.length > 0 ? 1 : 0);
+  // Platz für alle Maßketten einer Seite (Durchbrüche, Einbauteile, Bewehrung, Gesamt) plus Titel.
+  const ringAnzahl = Math.max(1, ...(['x', 'y', 'z'] as const).map((a) => b.massketten.filter((k) => k.achse === a).length));
   const zusatz = ringAnzahl * MASS_ABSTAND + 12;
   // Verfügbare Zeichenfläche für (L + B) waagerecht und (H + B) senkrecht, abzüglich Maßlinien und Abstände.
   const frei = {
@@ -82,7 +89,7 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
     for (const e of einbauteile) {
       const [p1, p2] = [papier(a, e.huelle[0]), papier(a, e.huelle[1])];
       const x = Math.min(p1[0], p2[0]), y = Math.min(p1[1], p2[1]);
-      teile.push(`<rect x="${f2(x)}" y="${f2(y)}" width="${f2(Math.abs(p2[0] - p1[0]))}" height="${f2(Math.abs(p2[1] - p1[1]))}" fill="none" stroke="#c2410c" stroke-width="0.3" stroke-dasharray="1 0.6"/>`);
+      teile.push(`<rect x="${f2(x)}" y="${f2(y)}" width="${f2(Math.abs(p2[0] - p1[0]))}" height="${f2(Math.abs(p2[1] - p1[1]))}" fill="none" stroke="${FARBEN[e.gruppe]}" stroke-width="0.3" stroke-dasharray="1 0.6"/>`);
     }
     const titelY = a === 'oben' ? ursprung.oben.y - 4 : yVorneOben - 4;
     teile.push(text(ursprung[a].x, titelY, TITEL[a], 3.5, 'start', 'bold'));
@@ -107,8 +114,7 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
     const werte = k.punkte.map((p) => p.wert);
     const anf = pos(werte[0] ?? 0), end = pos(werte.at(-1) ?? 0);
     const teil: string[] = [`<g class="kette" data-art="${k.art}" stroke="${farbe}" fill="${farbe}">`];
-    // Einbauteil-Ketten gestrichelt: unterscheidbar auch ohne Farbe (Schwarzweißdruck, Farbsehschwäche).
-    const strich = k.art === 'einbauteile' ? ' stroke-dasharray="2 1"' : '';
+    const strich = STRICH[k.art];
     teil.push((richtung === 'h' ? linie(anf, lage, end, lage) : linie(lage, anf, lage, end)).replace('/>', `${strich}/>`));
     // Titel nur an waagerechten Ketten; senkrechte erklärt die Legende über Farbe.
     if (richtung === 'h') teil.push(text(Math.min(anf, end) - 2, lage + 1, KETTEN_TITEL[k.art], 2.4, 'end', 'bold'));
@@ -149,7 +155,7 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
   teile.push(...massGruppe);
 
   teile.push(schriftfeld(f, b, kopf, massstab));
-  teile.push(legende(BLATT.rand, BLATT.hoehe - BLATT.rand / 2 - 3));
+  teile.push(legende(BLATT.rand, BLATT.hoehe - BLATT.rand / 2 - 3, new Set(b.massketten.map((k) => k.art))));
   teile.push(einbauteilListe(b, sU.x, sU.y + 2 * MASS_ABSTAND + 14));
 
   const beschreibung = `Ansicht, Draufsicht und Seitenansicht im Maßstab 1:${massstab}. Außenmaß ${L} × ${B} × ${H} mm, `
@@ -163,14 +169,13 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
 }
 
 /** Farblegende der Maßketten unten links. */
-function legende(x: number, y: number): string {
-  const arten: readonly KettenArt[] = ['durchbrueche', 'einbauteile', 'gesamt'];
+function legende(x: number, y: number, vorhanden: ReadonlySet<KettenArt>): string {
+  const arten = (['durchbrueche', 'einbauteile', 'bewehrung', 'gesamt'] as const).filter((a) => vorhanden.has(a));
   return '<g class="legende">' + text(x, y, 'Maßketten:', 2.6, 'start', 'bold') + arten.map((art, i) => {
     const xi = x + 22 + i * 34;
-    const strich = art === 'einbauteile' ? ' stroke-dasharray="2 1"' : '';
-    return `<line x1="${xi}" y1="${y - 0.9}" x2="${xi + 6}" y2="${y - 0.9}" stroke="${FARBEN[art]}" stroke-width="0.5"${strich}/>`
+    return `<line x1="${xi}" y1="${y - 0.9}" x2="${xi + 6}" y2="${y - 0.9}" stroke="${FARBEN[art]}" stroke-width="0.5"${STRICH[art]}/>`
       + text(xi + 8, y, KETTEN_TITEL[art], 2.6, 'start', 'normal', 0, FARBEN[art]);
-  }).join('') + text(x + 22 + 3 * 34, y, 'Kurzzeichen an den Maßlinien siehe Listen', 2.6, 'start', 'normal', 0, '#555') + '</g>';
+  }).join('') + text(x + 22 + arten.length * 34, y, 'Kurzzeichen an den Maßlinien siehe Listen', 2.6, 'start', 'normal', 0, '#555') + '</g>';
 }
 
 function schriftfeld(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf, massstab: number): string {
@@ -196,10 +201,12 @@ function einbauteilListe(b: Bemassung, x: number, y: number): string {
       zeilen.push(text(x, y + 4.5 * zeilen.length, `${benennung(d.kurz, d.name)}: ${art} ${d.groesse.join(' × ')} bei ${d.min.join(' / ')}`, 2.6));
     }
   }
-  if (b.einbauteile.length > 0) {
-    zeilen.push(text(x, y + 4.5 * zeilen.length + 2, 'Einbauteile (Mitte x, y, z ab Bezugskante)', 3, 'start', 'bold'));
+  for (const [gruppe, titel] of [['einbauteile', 'Einbauteile'], ['bewehrung', 'Bewehrung']] as const) {
+    const teile = b.einbauteile.filter((e) => e.gruppe === gruppe);
+    if (teile.length === 0) continue;
+    zeilen.push(text(x, y + 4.5 * zeilen.length + 2, `${titel} (Mitte x, y, z ab Bezugskante)`, 3, 'start', 'bold'));
     const start = zeilen.length;
-    b.einbauteile.forEach((e, i) => { zeilen.push(text(x, y + 4.5 * (start + i) + 2, `${benennung(e.kurz, e.name)}: ${e.mitte.join(' / ')}`, 2.6)); });
+    teile.forEach((e, i) => { zeilen.push(text(x, y + 4.5 * (start + i) + 2, `${benennung(e.kurz, e.name)}: ${e.mitte.join(' / ')}`, 2.6)); });
   }
   return `<g class="listen">${zeilen.join('')}</g>`;
 }

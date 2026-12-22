@@ -1,12 +1,15 @@
 import { jsPDF } from 'jspdf';
 import { icon } from './icons';
 import { svg2pdf } from 'svg2pdf.js';
-import { bemasse } from '../core/bemassung';
+import { bemasse, type Bemassung } from '../core/bemassung';
 import type { Fertigteil } from '../core/model';
 import { BLATT, werkplan, type WerkplanKopf } from '../core/werkplan';
 
 /** Zeigt den Werkplan eines Fertigteils in einem Overlay und bietet den PDF-Export an. */
-export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: WerkplanKopf): void {
+/** Liefert die Maße, die auf dem Blatt stehen (gleiche Maßauswahl wie im 3D). */
+export type MasseFuer = (f: Fertigteil) => Bemassung;
+
+export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: WerkplanKopf, masse: MasseFuer = bemasse): void {
   const dialog = document.createElement('dialog');
   dialog.className = 'werkplan';
   const leiste = document.createElement('div');
@@ -31,7 +34,7 @@ export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: 
   blatt.tabIndex = 0;
   blatt.setAttribute('role', 'region');
   blatt.setAttribute('aria-label', 'Werkplan-Vorschau, mit Pfeiltasten scrollen');
-  blatt.append(svgElement(werkplan(f, bemasse(f), kopf).svg));
+  blatt.append(svgElement(werkplan(f, masse(f), kopf).svg));
   dialog.append(leiste, blatt);
   document.body.append(dialog);
   dialog.showModal();
@@ -44,17 +47,17 @@ export function zeigeWerkplan(f: Fertigteil, alle: readonly Fertigteil[], kopf: 
     dialog.remove();
     if (vorher instanceof HTMLElement) vorher.focus();
   });
-  pdfEins.addEventListener('click', () => { void exportiere([f], kopf, `Werkplan ${f.name}.pdf`, pdfEins); });
-  pdfAlle.addEventListener('click', () => { void exportiere(alle, kopf, `Werkplaene ${kopf.datei}.pdf`, pdfAlle); });
+  pdfEins.addEventListener('click', () => { void exportiere([f], kopf, `Werkplan ${f.name}.pdf`, pdfEins, masse); });
+  pdfAlle.addEventListener('click', () => { void exportiere(alle, kopf, `Werkplaene ${kopf.datei}.pdf`, pdfAlle, masse); });
 }
 
-async function exportiere(teile: readonly Fertigteil[], kopf: WerkplanKopf, dateiname: string, ausloeser: HTMLButtonElement): Promise<void> {
+async function exportiere(teile: readonly Fertigteil[], kopf: WerkplanKopf, dateiname: string, ausloeser: HTMLButtonElement, masse: MasseFuer): Promise<void> {
   const text = ausloeser.textContent;
   ausloeser.disabled = true;
   ausloeser.setAttribute('aria-busy', 'true');
   ausloeser.textContent = 'Erzeuge PDF …';
   try {
-    const pdf = await erzeugePdf(teile, kopf);
+    const pdf = await erzeugePdf(teile, kopf, masse);
     await speichere(pdf, dateiname);
   } catch (fehler) {
     ausloeser.textContent = `Fehler: ${String(fehler)}`;
@@ -67,7 +70,7 @@ async function exportiere(teile: readonly Fertigteil[], kopf: WerkplanKopf, date
 }
 
 /** Ein A3-Blatt pro Fertigteil, Vektorgrafik (Linien bleiben scharf). */
-export async function erzeugePdf(teile: readonly Fertigteil[], kopf: WerkplanKopf): Promise<Uint8Array> {
+export async function erzeugePdf(teile: readonly Fertigteil[], kopf: WerkplanKopf, masse: MasseFuer = bemasse): Promise<Uint8Array> {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
   // Titel und Sprache für Screenreader und PDF-Betrachter.
   doc.setProperties({ title: teile.length === 1 ? `Werkplan ${teile[0]?.name ?? ''}` : `Werkpläne ${kopf.datei}`, subject: 'Werkplan Betonfertigteil', creator: 'IFC-Viewer Fertigteile' });
@@ -79,7 +82,7 @@ export async function erzeugePdf(teile: readonly Fertigteil[], kopf: WerkplanKop
   try {
     for (const [i, f] of teile.entries()) {
       if (i > 0) doc.addPage('a3', 'landscape');
-      const svg = svgElement(werkplan(f, bemasse(f), kopf).svg);
+      const svg = svgElement(werkplan(f, masse(f), kopf).svg);
       ablage.replaceChildren(svg);
       await svg2pdf(svg, doc, { x: 0, y: 0, width: BLATT.breite, height: BLATT.hoehe });
       // Lesezeichen je Fertigteil, damit man im PDF direkt springen kann.

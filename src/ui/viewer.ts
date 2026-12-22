@@ -19,6 +19,7 @@ const FARBEN: Record<Rolle, number> = {
 const AUSWAHL_FARBE = 0x7fb8a4;
 
 interface Eintrag {
+  readonly elementId: number;
   readonly mesh: THREE.Mesh;
   readonly rolle: Rolle;
   readonly fertigteil: Fertigteil | undefined;
@@ -38,7 +39,15 @@ export class Viewer3D {
   private ausgewaehlt: Fertigteil | undefined;
   private zeichnenAngefordert = false;
 
-  constructor(private readonly container: HTMLElement, private readonly beiAuswahl: (f: Fertigteil | undefined) => void) {
+  /**
+   * @param beiTeilKlick Klick auf ein Teil des gewählten Fertigteils (Einbauteil, Durchbruch; undefined = Grundkörper).
+   *   Gibt true zurück, wenn der Klick damit erledigt ist.
+   */
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly beiAuswahl: (f: Fertigteil | undefined) => void,
+    private readonly beiTeilKlick: (elementId: number | undefined) => boolean = () => false,
+  ) {
     this.renderer.setPixelRatio(window.devicePixelRatio);
     const leinwand = this.renderer.domElement;
     // Fokussierbar und benannt, damit Tastatur- und Screenreader-Nutzer die Ansicht erreichen.
@@ -153,6 +162,19 @@ export class Viewer3D {
 
   private einzeln: Fertigteil | undefined;
 
+  /** Hebt ein Teil (Einbauteil oder Durchbruch) farbig hervor; undefined nimmt die Hervorhebung zurück. */
+  hebeHervor(elementId: number | undefined): void {
+    for (const e of this.eintraege) {
+      if (e.rolle === 'grundkoerper' || e.rolle === 'sonstige') continue;
+      const mat = e.mesh.material as THREE.MeshStandardMaterial;
+      const an = e.elementId === elementId;
+      mat.emissive.setHex(an ? 0xffc400 : 0x000000);
+      mat.emissiveIntensity = an ? 0.8 : 0;
+      if (e.rolle === 'durchbruch') mat.opacity = an ? 0.55 : 0.25;
+    }
+    this.zeichnen();
+  }
+
   /**
    * Einzelansicht: zeigt nur dieses Fertigteil (mit Durchbrüchen und Einbauteilen) und blendet alles andere aus.
    * undefined zeigt wieder das ganze Modell.
@@ -238,7 +260,7 @@ export class Viewer3D {
       const kanten = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: 0x3f3f46, transparent: true, opacity: 0.7 }));
       mesh.add(kanten);
     }
-    this.eintraege.push({ mesh, rolle, fertigteil });
+    this.eintraege.push({ elementId: el.id, mesh, rolle, fertigteil });
   }
 
   private klickAuswahl(): void {
@@ -254,10 +276,14 @@ export class Viewer3D {
       const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       strahl.setFromCamera(ndc, this.kamera);
       // Ausgeblendete Teile (Einzelansicht) sind nicht anklickbar.
-      const sichtbar = this.eintraege.filter((x) => x.rolle !== 'durchbruch' && x.mesh.visible).map((x) => x.mesh);
-      const treffer = strahl.intersectObjects(sichtbar, false)[0];
-      const eintrag = this.eintraege.find((x) => x.mesh === treffer?.object);
+      // Durchbrüche nur am gewählten Fertigteil, sonst würden sie Klicks auf andere Teile abfangen.
+      const sichtbar = this.eintraege.filter((x) => x.mesh.visible && (x.rolle !== 'durchbruch' || x.fertigteil === this.ausgewaehlt)).map((x) => x.mesh);
+      const alle = strahl.intersectObjects(sichtbar, false).map((t) => this.eintraege.find((x) => x.mesh === t.object));
+      // Der gewählte Grundkörper ist durchscheinend: einbetonierte Teile dahinter gehen vor.
+      const eintrag = alle.find((x) => x !== undefined && x.fertigteil === this.ausgewaehlt && x.rolle !== 'grundkoerper') ?? alle[0];
       // In der Einzelansicht bleibt das gezeigte Teil gewählt, auch bei Klick ins Leere.
+      if (eintrag && this.ausgewaehlt && eintrag.fertigteil === this.ausgewaehlt
+        && this.beiTeilKlick(eintrag.rolle === 'grundkoerper' ? undefined : eintrag.elementId)) return;
       const f = eintrag?.fertigteil ?? this.einzeln;
       if (this.einzeln && f === this.ausgewaehlt) return;
       this.waehleAus(f === this.ausgewaehlt ? undefined : f);

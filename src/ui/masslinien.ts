@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { type Achse, type Bemassung, type KettenArt } from '../core/bemassung';
 
-/** Farben wie im 3D-Modell: Durchbrüche blau, Einbauteile orange, Gesamtmaß dunkelgrau. */
-export const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#b13a0a', gesamt: '#27272a' };
+/** Farben wie im Werkplan: Durchbrüche blau, Einbauteile orange, Bewehrung grün, Gesamtmaß dunkelgrau. */
+export const FARBEN: Record<KettenArt, string> = { durchbrueche: '#1d4ed8', einbauteile: '#b13a0a', bewehrung: '#15803d', gesamt: '#27272a' };
 type P = readonly [number, number, number];
 
 /**
@@ -27,7 +27,7 @@ export function masslinien(b: Bemassung): THREE.Group {
     z: { punkt: (t, r) => [-abstand * r, 0, t], aussen: [-1, 0, 0] },
   };
 
-  const linien: Record<KettenArt, number[]> = { durchbrueche: [], einbauteile: [], gesamt: [] };
+  const linien: Record<KettenArt, number[]> = { durchbrueche: [], einbauteile: [], bewehrung: [], gesamt: [] };
   const ringNr: Record<Achse, number> = { x: 0, y: 0, z: 0 };
 
   for (const kette of b.massketten) {
@@ -65,9 +65,11 @@ export function masslinien(b: Bemassung): THREE.Group {
   for (const art of Object.keys(linien) as KettenArt[]) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(linien[art], 3));
-    // Einbauteile zusätzlich gestrichelt, damit die Ketten nicht nur über die Farbe unterscheidbar sind.
-    const material = art === 'einbauteile'
-      ? new THREE.LineDashedMaterial({ color: FARBEN[art], depthTest: false, dashSize: abstand * 0.25, gapSize: abstand * 0.12 })
+    // Einbauteile gestrichelt, Bewehrung gepunktet: Ketten nicht nur über die Farbe unterscheidbar.
+    const strich = art === 'einbauteile' ? { dashSize: abstand * 0.25, gapSize: abstand * 0.12 }
+      : art === 'bewehrung' ? { dashSize: abstand * 0.06, gapSize: abstand * 0.08 } : undefined;
+    const material = strich
+      ? new THREE.LineDashedMaterial({ color: FARBEN[art], depthTest: false, ...strich })
       : new THREE.LineBasicMaterial({ color: FARBEN[art], depthTest: false });
     const segmente = new THREE.LineSegments(geo, material);
     segmente.computeLineDistances();

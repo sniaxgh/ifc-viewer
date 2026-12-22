@@ -17,3 +17,5 @@ Code-Bezeichner verwenden die deutschen Begriffe ohne Umlaute (`Fertigteil`, `Du
 | Maßkette | `Masskette` | Folge von Kettenmaßen entlang einer Achse, beginnend an der Bezugskante | berechnet |
 | Werkplan | `Werkplan` | 2D-Blatt pro Fertigteil mit Ansichten und Maßketten, PDF-Export | erzeugt |
 | Einzelansicht | `einzeln`, `zeigeEinzeln()` | 3D-Ansicht zeigt nur ein Fertigteil (mit Durchbrüchen und Einbauteilen), alle anderen Teile der Datei sind ausgeblendet | nur Anzeige |
+| Maßauswahl | `MassAuswahl`, `waehleMasse()` | Welche Maße gezeigt werden: Gruppen (Durchbrüche, Einbauteile, Bewehrung) an/aus oder nur ein einzelnes Teil. Außenmaß immer. Gilt für 3D und Werkplan | nur Anzeige |
+| Bewehrung | Gruppe `bewehrung` | Stäbe, Matten, Spannglieder; eigene Maßkette (grün, gepunktet), standardmäßig nicht bemaßt | `IfcReinforcingBar`, `IfcReinforcingMesh`, `IfcTendon` … |

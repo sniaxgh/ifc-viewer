@@ -1,0 +1,20 @@
+/*
+ * Touch-Bedienung für die Android-App. Das Handy-Layout selbst steht in style.css;
+ * hier nur, was Finger und randlose Darstellung zusätzlich brauchen.
+ */
+
+/* Kein Doppeltipp-Zoom der Seite; die 3D-Ansicht regelt Gesten selbst (OrbitControls). */
+html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#ansicht canvas { touch-action: none; }
+
+/* Unter Android 15+ läuft die App randlos: Statusleiste und Gestenleiste freihalten. */
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+
+/* Finger statt Maus: Tippziele mindestens 44 px hoch. */
+@media (pointer: coarse) {
+  .toolbar button, .blick button { min-height: 44px; }
+  #liste li { min-height: 44px; }
+}

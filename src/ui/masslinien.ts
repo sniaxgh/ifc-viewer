@@ -97,7 +97,7 @@ export function masslinien(b: Bemassung): THREE.Group {
 /** Maßzahl als Sprite, das immer zur Kamera zeigt und nicht verdeckt wird. */
 function beschriftung(text: string, hoehe: number, farbe: string, marke = false): THREE.Sprite {
   const leinwand = document.createElement('canvas');
-  const ctx = leinwand.getContext('2d');
+  const ctx = leinwand.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('Canvas 2D nicht verfügbar');
   const px = 48;
   ctx.font = `600 ${px}px -apple-system, "Segoe UI", sans-serif`;
@@ -116,12 +116,32 @@ function beschriftung(text: string, hoehe: number, farbe: string, marke = false)
   ctx.fillStyle = farbe;
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 8, leinwand.height / 2);
-  const tex = new THREE.CanvasTexture(leinwand);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = pixelTextur(ctx, leinwand.width, leinwand.height);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
   sprite.scale.set((hoehe * leinwand.width) / leinwand.height, hoehe, 1);
   sprite.renderOrder = 11;
   return sprite;
+}
+
+/**
+ * Überträgt die Beschriftung als Pixeldaten statt als Canvas-Element.
+ * Manche Android-WebViews (z. B. BlueStacks, einige GPU-Treiber) liefern beim direkten
+ * Hochladen einer Canvas-Fläche in WebGL eine leere Textur, dann fehlen alle Maßzahlen.
+ * Ohne Mipmaps, weil das Erzeugen bei sRGB-Texturen auf manchen Treibern ebenfalls scheitert.
+ */
+function pixelTextur(ctx: CanvasRenderingContext2D, breite: number, hoehe: number): THREE.DataTexture {
+  const quelle = ctx.getImageData(0, 0, breite, hoehe).data;
+  const zeile = breite * 4;
+  const pixel = new Uint8Array(quelle.length);
+  // WebGL zählt Zeilen von unten, Canvas von oben.
+  for (let y = 0; y < hoehe; y++) pixel.set(quelle.subarray(y * zeile, (y + 1) * zeile), (hoehe - 1 - y) * zeile);
+  const tex = new THREE.DataTexture(pixel, breite, hoehe, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /** Gibt Geometrien, Materialien und Texturen einer Maßlinien-Gruppe frei. */

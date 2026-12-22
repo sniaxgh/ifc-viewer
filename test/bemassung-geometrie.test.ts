@@ -46,4 +46,21 @@ describe('Kurzzeichen', () => {
     expect(kurzzeichen('Fenster', 'D', 0)).toBe('Fenster');
     expect(kurzzeichen('Rechteckige Öffnung im Steg', 'D', 2)).toBe('D3');
   });
+
+  it('eine Maßkette je Einbauteil-Art, benannt nach der Art', () => {
+    const f: Fertigteil = {
+      id: 1, name: 'Wand', platzierung: EINHEIT,
+      grundkoerper: quader(1, 'Wand', [0, 0, 0], [4000, 200, 2800], 0),
+      durchbrueche: [],
+      einbauteile: [
+        quader(2, 'Transportanker TA1', [775, 75, 2700], [50, 50, 100], 0),
+        quader(3, 'Transportanker TA2', [3175, 75, 2700], [50, 50, 100], 0),
+        quader(4, 'Dornhülse 1', [1975, 75, 1000], [50, 50, 50], 0),
+      ],
+    };
+    const x = bemasse(f).massketten.filter((k) => k.achse === 'x');
+    expect(x.map((k) => k.titel)).toEqual(['Transportanker', 'Dornhülse', 'Gesamt']);
+    expect(x[0]?.punkte.map((p) => p.bezug)).toEqual([undefined, 'TA1', 'TA2', undefined]);
+    expect(x[1]?.punkte.map((p) => p.wert)).toEqual([0, 2000, 4000]);
+  });
 });

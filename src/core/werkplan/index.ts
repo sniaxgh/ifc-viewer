@@ -4,6 +4,7 @@
  * Papiermaße in mm, Bauteilmaße in mm.
  */
 import { KETTEN_TITEL, type Achse, type Bemassung, type BauteilKoordinatensystem, type KettenArt, type Masskette } from '../bemassung';
+import { planMass } from '../bemassung/format';
 import { huelle, type Punkt } from '../bemassung/huelle';
 import type { Fertigteil, Netz } from '../model';
 
@@ -116,8 +117,11 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
     const teil: string[] = [`<g class="kette" data-art="${k.art}" stroke="${farbe}" fill="${farbe}">`];
     const strich = STRICH[k.art];
     teil.push((richtung === 'h' ? linie(anf, lage, end, lage) : linie(lage, anf, lage, end)).replace('/>', `${strich}/>`));
-    // Titel nur an waagerechten Ketten; senkrechte erklärt die Legende über Farbe.
-    if (richtung === 'h') teil.push(text(Math.min(anf, end) - 2, lage + 1, KETTEN_TITEL[k.art], 2.4, 'end', 'bold'));
+    // Name jeder Kette: waagerecht links vor der Linie, senkrecht hinter dem Ende (gedreht).
+    if (richtung === 'h') teil.push(text(Math.min(anf, end) - 2, lage + 1, k.titel, 2.2, 'end', 'bold'));
+    else teil.push(end < anf
+      ? text(lage + 0.8, end - 2, k.titel, 2.2, 'start', 'bold', -90)
+      : text(lage + 0.8, end + 2, k.titel, 2.2, 'end', 'bold', -90));
     for (const mp of k.punkte) {
       const s = pos(mp.wert);
       teil.push(richtung === 'h' ? linie(s - 0.9, lage + 0.9, s + 0.9, lage - 0.9) : linie(lage - 0.9, s + 0.9, lage + 0.9, s - 0.9));
@@ -131,7 +135,7 @@ export function werkplan(f: Fertigteil, b: Bemassung, kopf: WerkplanKopf): Werkp
     let versatz = false;
     for (const [i, km] of k.kettenmasse.entries()) {
       const p1 = pos(werte[i] ?? 0), p2 = pos(werte[i + 1] ?? 0);
-      const inhalt = km.bezug === undefined ? String(km.wert) : `${km.wert} ${km.bezug}`;
+      const inhalt = planMass(km.wert);
       const mitte = (p1 + p2) / 2;
       // Passt die Zahl nicht zwischen die Striche, abwechselnd weiter nach außen rücken.
       const eng = Math.abs(p2 - p1) < inhalt.length * SCHRIFT * 0.6 + 1;
@@ -205,9 +209,11 @@ function einbauteilListe(b: Bemassung, x: number, y: number): string {
   for (const [gruppe, titel] of [['einbauteile', 'Einbauteile'], ['bewehrung', 'Bewehrung']] as const) {
     const teile = b.einbauteile.filter((e) => e.gruppe === gruppe);
     if (teile.length === 0) continue;
-    zeilen.push(text(x, y + 4.5 * zeilen.length + 2, `${titel} (Mitte x, y, z ab Bezugskante)`, 3, 'start', 'bold'));
+    // Jede weitere Liste mit etwas Abstand zur vorigen.
+    const luft = 2 * (zeilen.length > 0 ? 1 : 0) + (gruppe === 'bewehrung' ? 2 : 0);
+    zeilen.push(text(x, y + 4.5 * zeilen.length + luft, `${titel} (Mitte x, y, z ab Bezugskante)`, 3, 'start', 'bold'));
     const start = zeilen.length;
-    teile.forEach((e, i) => { zeilen.push(text(x, y + 4.5 * (start + i) + 2, `${benennung(e.kurz, e.name)}: ${e.mitte.join(' / ')}`, 2.6)); });
+    teile.forEach((e, i) => { zeilen.push(text(x, y + 4.5 * (start + i) + luft, `${benennung(e.kurz, e.name)}: ${e.mitte.join(' / ')}`, 2.6)); });
   }
   return `<g class="listen">${zeilen.join('')}</g>`;
 }

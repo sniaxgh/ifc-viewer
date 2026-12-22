@@ -15,17 +15,18 @@ async function plan(datei: string) {
   return { f, wp: werkplan(f, bemasse(f), kopf) };
 }
 
-const zahlen = (svg: string): string[] => [...svg.matchAll(/<text[^>]*>(\d+)<\/text>/g)].map((m) => m[1] ?? '');
+const zahlen = (svg: string): string[] => [...svg.matchAll(/<text[^>]*>([\d.⁰¹²³⁴⁵⁶⁷⁸⁹]+)<\/text>/g)].map((m) => m[1] ?? '');
 
 describe('Werkplan', () => {
   it('enthält drei Ansichten, Maßketten und Gesamtmaße der Wand', async () => {
     const { wp } = await plan('wand-durchbruch-ifc4.ifc');
     expect(wp.svg.match(/class="ansicht"/g)).toHaveLength(3);
     const z = zahlen(wp.svg);
-    // x: Durchbrüche 1500 · 1000 Fenster · 1500, Einbauteile 800 · 2400 · 800, Gesamt 4000; z 2800; y 200.
-    for (const w of ['1500', '800', '2400', '4000', '2800', '200']) expect(z).toContain(w);
+    // In Plan-Schreibweise: x Durchbrüche 1.50 · 1.00 · 1.50, Transportanker 80 · 2.40 · 80, Gesamt 4.00; z 2.80; y 20.
+    for (const w of ['1.50', '1.00', '80', '2.40', '4.00', '2.80', '20']) expect(z).toContain(w);
+    // Jede Kette trägt ihren Namen; Einbauteile nach Art („Transportanker“).
+    for (const t of ['Durchbrüche', 'Transportanker', 'Gesamt']) expect(wp.svg).toContain(`>${t}</text>`);
     expect(wp.svg).toContain('A1 = Transportanker A1: 800 / 100 / 2750');
-    expect(wp.svg).toContain('1000 Fenster');
     expect(wp.svg.match(/class="kette" data-art="einbauteile"/g)?.length).toBeGreaterThan(0);
   });
 

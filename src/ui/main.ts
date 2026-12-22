@@ -52,25 +52,27 @@ let einzeln: Fertigteil | undefined;
 /** Welche Gruppen bemaßt werden; gilt für alle Fertigteile und den Werkplan. */
 const gruppen = new Set<TeilGruppe>(STANDARD_AUSWAHL.gruppen);
 /** Einzelnes Teil, das allein bemaßt wird (Klick ins Modell oder aufs Kürzel). */
-let nurTeilId: number | undefined;
+/** Ausgewählte Teile, die allein bemaßt werden; leer = alle Teile der gewählten Gruppen. */
+const teilAuswahl = new Set<number>();
 /** Fertigteile, deren Maße gerade gezeigt werden. */
 let bemasst: readonly Fertigteil[] = [];
 
 const viewer = new Viewer3D(ansicht, (f) => { zeigeAuswahl(f); }, (id) => {
   // Klick auf ein Teil des gewählten Fertigteils: nur dieses bemaßen; Klick auf den Grundkörper hebt das auf.
-  if (id !== undefined) { setzeNurTeil(id === nurTeilId ? undefined : id); return true; }
-  if (nurTeilId !== undefined) { setzeNurTeil(undefined); return true; }
+  // Antippen fügt hinzu oder nimmt weg: geht mit Maus und Finger gleich, ohne Zusatztaste.
+  if (id !== undefined) { schalteTeil(id); return true; }
+  if (teilAuswahl.size > 0) { leereTeilAuswahl(); return true; }
   return false;
 });
 
 function massAuswahl(): MassAuswahl {
-  return nurTeilId === undefined ? { gruppen } : { gruppen, teilId: nurTeilId };
+  return { gruppen, teilIds: teilAuswahl };
 }
 
 /** Bemaßung eines Fertigteils, gefiltert nach der aktuellen Maßauswahl. */
 function gezeigteMasse(f: Fertigteil): Bemassung {
   const b = bemasse(f);
-  const gehoertDazu = nurTeilId !== undefined && [...b.durchbrueche, ...b.einbauteile].some((t) => t.id === nurTeilId);
+  const gehoertDazu = [...b.durchbrueche, ...b.einbauteile].some((t) => teilAuswahl.has(t.id));
   return waehleMasse(b, gehoertDazu ? massAuswahl() : { gruppen });
 }
 
@@ -101,13 +103,15 @@ function zeigeMassLegende(): void {
     if (anz) anz.textContent = `(${zahl[g]})`;
     // Gruppen ohne Teile verschwinden; Bewehrung gibt es nur in manchen Dateien.
     k.hidden = zahl[g] === 0;
-    k.disabled = nurTeilId !== undefined;
+    k.disabled = teilAuswahl.size > 0;
   }
-  const teil = alle.flatMap((b) => [...b.durchbrueche, ...b.einbauteile]).find((t) => t.id === nurTeilId);
-  nurTeil.hidden = teil === undefined;
-  nurTeilName.textContent = teil ? (teil.kurz === teil.name ? teil.name : `${teil.kurz} (${teil.name})`) : '';
+  const teile = alle.flatMap((b) => [...b.durchbrueche, ...b.einbauteile]).filter((t) => teilAuswahl.has(t.id));
+  nurTeil.hidden = teile.length === 0;
+  nurTeilName.textContent = teile.length === 1 && teile[0]
+    ? (teile[0].kurz === teile[0].name ? teile[0].name : `${teile[0].kurz} (${teile[0].name})`)
+    : teile.map((t) => t.kurz).sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).join(', ');
   for (const k of masseInhalt.querySelectorAll<HTMLButtonElement>('button[data-teil]')) {
-    k.setAttribute('aria-pressed', String(k.dataset['teil'] === String(nurTeilId)));
+    k.setAttribute('aria-pressed', String(teilAuswahl.has(Number(k.dataset['teil']))));
   }
 }
 
@@ -116,13 +120,27 @@ function gruppeVon(k: HTMLElement): TeilGruppe | undefined {
   return g === 'durchbrueche' || g === 'einbauteile' || g === 'bewehrung' ? g : undefined;
 }
 
-function setzeNurTeil(id: number | undefined): void {
-  nurTeilId = id;
-  viewer.hebeHervor(id);
+/** Nimmt ein Teil in die Auswahl auf oder heraus; nur ausgewählte Teile werden bemaßt. */
+function schalteTeil(id: number): void {
+  if (teilAuswahl.has(id)) teilAuswahl.delete(id); else teilAuswahl.add(id);
+  aktualisiereTeilAuswahl();
+  status.setAttribute('role', 'status');
+  status.textContent = teilAuswahl.size === 0
+    ? 'Alle Maße der gewählten Gruppen werden gezeigt.'
+    : `Bemaßt: ${nurTeilName.textContent}. Weitere Teile antippen fügt sie hinzu, nochmal antippen nimmt sie weg.`;
+}
+
+function leereTeilAuswahl(): void {
+  teilAuswahl.clear();
+  aktualisiereTeilAuswahl();
+  status.setAttribute('role', 'status');
+  status.textContent = 'Alle Maße der gewählten Gruppen werden gezeigt.';
+}
+
+function aktualisiereTeilAuswahl(): void {
+  viewer.hebeHervor(teilAuswahl);
   zeigeMasse(bemasst);
   if (auswahl) zeigeKettenText(auswahl);
-  status.setAttribute('role', 'status');
-  status.textContent = id === undefined ? 'Alle Maße der gewählten Gruppen werden gezeigt.' : `Nur ${nurTeilName.textContent} bemaßt. Klick auf den Grundkörper oder „Alle Maße zeigen“ kehrt zurück.`;
 }
 
 async function oeffne(datei: File): Promise<void> {
@@ -269,8 +287,8 @@ function tabelle(titel: string, kopf: readonly string[], zeilen: readonly (reado
         k.dataset['teil'] = String(id);
         k.textContent = wert;
         k.title = `Nur ${wert} bemaßen`;
-        k.setAttribute('aria-pressed', String(id === nurTeilId));
-        k.addEventListener('click', () => { setzeNurTeil(id === nurTeilId ? undefined : id); });
+        k.setAttribute('aria-pressed', String(teilAuswahl.has(id)));
+        k.addEventListener('click', () => { schalteTeil(id); });
         zelle.append(k);
       } else {
         zelle.textContent = wert;
@@ -320,7 +338,7 @@ function beendeEinzeln(): void {
 }
 
 function zeigeAuswahl(f: Fertigteil | undefined): void {
-  if (f !== auswahl) { nurTeilId = undefined; viewer.hebeHervor(undefined); }
+  if (f !== auswahl) { teilAuswahl.clear(); viewer.hebeHervor(teilAuswahl); }
   auswahl = f;
   knopfWerkplan.disabled = f === undefined;
   // Einzelansicht lohnt nur, wenn es etwas zum Ausblenden gibt.
@@ -379,7 +397,7 @@ for (const k of gruppenKnoepfe) {
   });
 }
 nurTeilWeg.addEventListener('click', () => {
-  setzeNurTeil(undefined);
+  leereTeilAuswahl();
   // Fokus nicht verlieren, wenn der Knopf verschwindet.
   gruppenKnoepfe.find((k) => !k.hidden)?.focus();
 });
@@ -399,7 +417,7 @@ window.addEventListener('keydown', (e) => {
   // Der Werkplan-Dialog behandelt Escape selbst.
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   // Erst „nur ein Teil bemaßt“ aufheben, dann die Einzelansicht.
-  if (nurTeilId !== undefined) { e.preventDefault(); setzeNurTeil(undefined); return; }
+  if (teilAuswahl.size > 0) { e.preventDefault(); leereTeilAuswahl(); return; }
   if (einzeln) { e.preventDefault(); beendeEinzeln(); }
 });
 knopfAlles.addEventListener('click', () => {
